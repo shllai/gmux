@@ -20,7 +20,7 @@ use serde::Serialize;
 #[derive(Parser, Debug)]
 #[command(
     name = "hexomux",
-    version,
+    version = concat!("version v", env!("CARGO_PKG_VERSION")),
     about = "Standalone Rust terminal multiplexer CLI"
 )]
 struct Cli {

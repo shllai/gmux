@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           ZIG_DIR="${RUNNER_TEMP}/zig-0.17.1"
           mkdir -p "$ZIG_DIR"
-          curl -fsSL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz \
-            | tar -xJ --strip-components=1 -C "$ZIG_DIR"
+          ZIG_URL="$(./scripts/build-ghostty-vt-linux.sh --print-zig-url)"
+          curl -fsSL "$ZIG_URL" | tar -xJ --strip-components=1 -C "$ZIG_DIR"
           export ZIG="${ZIG_DIR}/zig"
           ./scripts/build-ghostty-vt-linux.sh
 
@@ -106,3 +106,6 @@ jobs:
 
       - name: Benchmark harness unit, oracle parity, baseline integrity, and fault-injection tests
         run: python3 bench/test_harness.py
+
+      - name: Release pipeline scripts, workflow YAML, and tarball/checksums smoke tests
+        run: ./scripts/test-release.sh

@@ -16,7 +16,8 @@ Standalone Rust terminal multiplexer with native grid streaming (`libghostty-vt`
 - `fixtures/v1/` — Checked-in deterministic binary `.hmx` wire fixtures.
 - `scripts/verify-headless.sh` — One-command standalone headless verification suite.
 - `scripts/demo-cli.sh` & `docs/cli-demo.md` — Standalone runnable CLI demo (interactive shell + `vim`/`nano`, paste, resize, flooding sibling, detach/reattach — zero HexoKit/tmux).
-- `scripts/build-ghostty-vt-linux.sh` — Linux helper to build and cache the pinned `libghostty-vt` 1.0.1 static archive using Zig 0.17.x (macOS links the official prebuilt XCFramework automatically).
+- `scripts/build-ghostty-vt-linux.sh` — Arch-aware Linux (`x86_64` and `aarch64`) helper to build and cache the pinned `libghostty-vt` 1.0.1 static archive using Zig 0.17.x (macOS links the official prebuilt XCFramework automatically).
+- `justfile`, `scripts/release.sh`, `scripts/promote.sh`, `scripts/package-release.sh`, `scripts/test-release.sh` — Toolkit-compliant release pipeline and verification tests.
 
 ## Quickstart
 
@@ -94,3 +95,69 @@ cargo run -p hexomux-viewer --bin hexomux-viewer -- \
 ```
 
 Interactive inspector controls: `Space` play/pause, `Left`/`Right` (or `,`/`.`) step frames, `Home`/`End` jump, `D` dirty-row highlight, `W` wide CJK/spacer/grapheme/wrap overlay, `S` DEC 2026 synchronized-output redraw gate, `M` multi-terminal tiled vs single view, `I` inspector panel, `Tab` cycle terminal, `PgUp`/`PgDn` tile pages, `+/-` scale, `P` save PNG, `T` live keyboard input mode (`Esc` exits).
+
+## Releases
+
+HexoMux publishes native prebuilt `--release` binaries (`hexomux` and `hexomuxd`) for all 4 platforms via [`.github/workflows/release.yml`](.github/workflows/release.yml), mirroring `shllai/tmux` and conforming to `shll standards version` and `shll standards update`.
+
+### Cutting & Promoting a Release
+
+```bash
+# Preview the next version bump with zero mutations
+just release --dry-run
+just release 0.2.0 --dry-run
+
+# Validate clean main branch, bump [workspace.package].version in Cargo.toml & Cargo.lock,
+# commit, tag v<ver>, and push to trigger Release CI (publishes as pre-release first)
+just release            # bumps patch (e.g. 0.1.0 -> 0.1.1)
+just release minor      # bumps minor (e.g. 0.1.0 -> 0.2.0)
+just release 0.2.0      # explicit semver
+
+# Wait for Release CI to pass, verify all 5 assets exist, and promote to Latest
+just promote            # defaults to latest v* tag
+just promote v0.2.0
+```
+
+### Release Asset Layout & `--version` Contract
+
+Every `v<ver>` GitHub Release publishes 5 assets:
+
+| Asset | Native Runner | Contents (archive root) |
+| --- | --- | --- |
+| `hexomux-<ver>-darwin-arm64.tar.gz` | `macos-15` | `hexomux`, `hexomuxd` |
+| `hexomux-<ver>-darwin-amd64.tar.gz` | `macos-15-intel` | `hexomux`, `hexomuxd` |
+| `hexomux-<ver>-linux-amd64.tar.gz` | `ubuntu-24.04` | `hexomux`, `hexomuxd` |
+| `hexomux-<ver>-linux-arm64.tar.gz` | `ubuntu-24.04-arm` | `hexomux`, `hexomuxd` |
+| `checksums.txt` | `ubuntu-24.04` | `LC_ALL=C sha256sum *.tar.gz` |
+
+Both binaries satisfy `shll standards version` (purely local, exit `0`, `<2s`, exact first-line stdout format):
+
+```text
+hexomux version v<ver>
+hexomuxd version v<ver>
+```
+
+### Pinning a Release in Downstream Consumers (e.g. `shllai/hexokit`)
+
+Downstream repos can consume verified `hexomux` + `hexomuxd` binaries without requiring Rust or Zig by pinning the release version and per-platform SHA256 digests from `checksums.txt`:
+
+```bash
+# Example pinned-version.env
+HEXOMUX_VERSION=0.1.0
+SHA256_DARWIN_ARM64=<64-hex-sha256-from-checksums.txt>
+SHA256_DARWIN_AMD64=<64-hex-sha256-from-checksums.txt>
+SHA256_LINUX_AMD64=<64-hex-sha256-from-checksums.txt>
+SHA256_LINUX_ARM64=<64-hex-sha256-from-checksums.txt>
+```
+
+Download URL pattern:
+
+```text
+https://github.com/shllai/hexomux/releases/download/v${HEXOMUX_VERSION}/hexomux-${HEXOMUX_VERSION}-${os}-${arch}.tar.gz
+```
+
+Verify fail-closed before extracting and activating:
+
+1. Check the downloaded tarball's SHA256 against the pinned digest (or `checksums.txt`).
+2. Extract `hexomux` and `hexomuxd` from the archive root into a staging directory.
+3. Verify `./hexomux --version` equals `hexomux version v${HEXOMUX_VERSION}` and `./hexomuxd --version` equals `hexomuxd version v${HEXOMUX_VERSION}` before atomically moving both binaries into the cached bin directory.

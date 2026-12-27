@@ -1,0 +1,172 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}-${{ matrix.arch }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: darwin
+            arch: arm64
+            runner: macos-15
+          - os: darwin
+            arch: amd64
+            runner: macos-15-intel
+          - os: linux
+            arch: amd64
+            zig_arch: x86_64
+            runner: ubuntu-24.04
+          - os: linux
+            arch: arm64
+            zig_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate version
+        id: version
+        run: |
+          set -euo pipefail
+          cargo_ver="$(awk '
+            /^\[workspace\.package\][[:space:]]*$/ { in_sec = 1; next }
+            /^\[/ { in_sec = 0 }
+            in_sec && /^[[:space:]]*version[[:space:]]*=[[:space:]]*"[^"]*"/ {
+              line = $0
+              sub(/^[^"]*"/, "", line)
+              sub(/".*$/, "", line)
+              print line
+              exit
+            }
+          ' Cargo.toml)"
+          if [ -z "$cargo_ver" ]; then
+            echo "ERROR: Could not parse [workspace.package].version from Cargo.toml" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag_ver="${GITHUB_REF_NAME#v}"
+            if [ "$tag_ver" != "$cargo_ver" ]; then
+              echo "ERROR: Tag version '${tag_ver}' does not match Cargo.toml workspace version '${cargo_ver}'." >&2
+              exit 1
+            fi
+            ver="$tag_ver"
+          else
+            ver="$cargo_ver"
+          fi
+          echo "Resolved release version: ${ver}"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached libghostty-vt.a (Linux)
+        if: matrix.os == 'linux'
+        id: cache-ghostty-vt
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/hexomux-ghostty-vt/1.0.1/linux-${{ matrix.zig_arch }}
+          key: libghostty-vt-1.0.1-linux-${{ matrix.zig_arch }}-v1
+
+      - name: Install Zig 0.17.1 and build libghostty-vt.a (Linux cache miss only)
+        if: matrix.os == 'linux' && steps.cache-ghostty-vt.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          ZIG_DIR="${RUNNER_TEMP}/zig-0.17.1"
+          mkdir -p "$ZIG_DIR"
+          ZIG_URL="$(./scripts/build-ghostty-vt-linux.sh --print-zig-url)"
+          echo "Downloading Zig from ${ZIG_URL}..."
+          curl -fsSL "$ZIG_URL" | tar -xJ --strip-components=1 -C "$ZIG_DIR"
+          export ZIG="${ZIG_DIR}/zig"
+          ./scripts/build-ghostty-vt-linux.sh
+
+      - name: Configure GHOSTTY_VT_LIB_DIR (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          CACHE_DIR="$(./scripts/build-ghostty-vt-linux.sh --print-cache-dir)"
+          echo "GHOSTTY_VT_LIB_DIR=${CACHE_DIR}/lib" >> "$GITHUB_ENV"
+          echo "GHOSTTY_VT_INCLUDE_DIR=${CACHE_DIR}/include" >> "$GITHUB_ENV"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binaries
+        run: |
+          cargo build --release --locked \
+            -p hexomux --bin hexomux \
+            -p hexomux-daemon --bin hexomuxd
+
+      - name: Verify and package release tarball
+        run: |
+          ./scripts/package-release.sh \
+            --version "${{ steps.version.outputs.version }}" \
+            --os "${{ matrix.os }}" \
+            --arch "${{ matrix.arch }}" \
+            --bin-dir target/release \
+            --out-dir dist \
+            --strip
+
+      - name: Upload platform tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexomux-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/hexomux-*-${{ matrix.os }}-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download all platform tarballs
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify checksums.txt
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -lh
+          LC_ALL=C sha256sum -- *.tar.gz > checksums.txt
+          cat checksums.txt
+          test "$(wc -l < checksums.txt)" -eq 4
+          LC_ALL=C sha256sum -c checksums.txt
+
+      - name: Upload checksums artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (pre-release until promoted)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: hexomux ${{ github.ref_name }}
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/hexomux-*.tar.gz
+            dist/checksums.txt
+          generate_release_notes: true
