@@ -25,11 +25,23 @@ fn print_help() {
            --total-staging-bytes <N>   Daemon-wide outbound staging byte ceiling\n\
            --stalled-timeout-ms <MS>   Disconnect stalled readers after <MS> unwritable ms\n\
            --manifest-exclude-env <P>  Exclude env name or prefix (e.g. FOO*) from manifest (repeatable)\n\
+           -V, --version               Print version\n\
            -h, --help                  Show this help"
     );
 }
 
+fn format_version() -> &'static str {
+    concat!("hexomuxd version v", env!("CARGO_PKG_VERSION"))
+}
+
 fn parse_args() -> Result<Option<DaemonConfig>, String> {
+    parse_args_from(std::env::args().skip(1))
+}
+
+fn parse_args_from<I>(args: I) -> Result<Option<DaemonConfig>, String>
+where
+    I: IntoIterator<Item = String>,
+{
     let mut socket: Option<PathBuf> = None;
     let mut manifest: Option<PathBuf> = None;
     let mut no_manifest = false;
@@ -45,11 +57,15 @@ fn parse_args() -> Result<Option<DaemonConfig>, String> {
     let mut stalled_timeout_ms: Option<u64> = None;
     let mut manifest_exclude_env: Vec<String> = Vec::new();
 
-    let mut args = std::env::args().skip(1);
+    let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => {
                 print_help();
+                return Ok(None);
+            }
+            "-V" | "--version" => {
+                println!("{}", format_version());
                 return Ok(None);
             }
             "--socket" => {
@@ -235,6 +251,28 @@ fn main() -> ExitCode {
         Err(err) => {
             eprintln!("hexomuxd: {err}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_format_matches_shll_standard() {
+        let expected = format!("hexomuxd version v{}", env!("CARGO_PKG_VERSION"));
+        assert_eq!(format_version(), expected);
+    }
+
+    #[test]
+    fn parse_version_flags_exit_without_starting_daemon() {
+        for flag in ["--version", "-V"] {
+            let parsed = parse_args_from([flag.to_string()]);
+            assert!(
+                matches!(parsed, Ok(None)),
+                "expected Ok(None) for {flag}, got {parsed:?}"
+            );
         }
     }
 }

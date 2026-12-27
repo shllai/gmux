@@ -12,8 +12,7 @@ cd "$ROOT_DIR"
 
 # Auto-detect cached libghostty-vt.a on Linux if GHOSTTY_VT_LIB_DIR is not already configured.
 if [[ "$(uname -s)" == "Linux" && -z "${GHOSTTY_VT_LIB_DIR:-}" ]]; then
-  ARCH="$(uname -m)"
-  CACHE_BASE="${HOME}/.cache/hexomux-ghostty-vt/1.0.1/linux-${ARCH}"
+  CACHE_BASE="$("${ROOT_DIR}/scripts/build-ghostty-vt-linux.sh" --print-cache-dir)"
   if [[ -f "${CACHE_BASE}/lib/libghostty-vt.a" ]]; then
     export GHOSTTY_VT_LIB_DIR="${CACHE_BASE}/lib"
     export GHOSTTY_VT_INCLUDE_DIR="${CACHE_BASE}/include"
