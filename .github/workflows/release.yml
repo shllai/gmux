@@ -146,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh
-          LC_ALL=C sha256sum *.tar.gz > checksums.txt
+          LC_ALL=C sha256sum -- *.tar.gz > checksums.txt
           cat checksums.txt
           test "$(wc -l < checksums.txt)" -eq 4
           LC_ALL=C sha256sum -c checksums.txt

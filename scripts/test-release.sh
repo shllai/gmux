@@ -303,10 +303,10 @@ if [ -n "$bin_dir" ]; then
   (
     cd "$pkg_out"
     if command -v sha256sum >/dev/null 2>&1; then
-      LC_ALL=C sha256sum *.tar.gz > checksums.txt
+      LC_ALL=C sha256sum -- *.tar.gz > checksums.txt
       LC_ALL=C sha256sum -c checksums.txt >/dev/null
     else
-      LC_ALL=C shasum -a 256 *.tar.gz > checksums.txt
+      LC_ALL=C shasum -a 256 -- *.tar.gz > checksums.txt
       LC_ALL=C shasum -a 256 -c checksums.txt >/dev/null
     fi
     grep -Eq "^[0-9a-f]{64}  ${tarball}$" checksums.txt || fail "checksums.txt line format mismatch"
