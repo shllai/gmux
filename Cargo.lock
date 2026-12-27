@@ -731,7 +731,7 @@ checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
 name = "hexomux"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "clap",
  "hexomux-daemon",
@@ -744,11 +744,11 @@ dependencies = [
 
 [[package]]
 name = "hexomux-bench-workload"
-version = "0.1.2"
+version = "0.1.3"
 
 [[package]]
 name = "hexomux-daemon"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ghostty-vt",
  "hexomux-proto",
@@ -761,14 +761,14 @@ dependencies = [
 
 [[package]]
 name = "hexomux-mock"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hexomux-proto",
 ]
 
 [[package]]
 name = "hexomux-oracle"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ghostty-vt",
  "hexomux-proto",
@@ -778,11 +778,11 @@ dependencies = [
 
 [[package]]
 name = "hexomux-proto"
-version = "0.1.2"
+version = "0.1.3"
 
 [[package]]
 name = "hexomux-viewer"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hexomux-mock",
  "hexomux-proto",
