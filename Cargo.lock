@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "gmux"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "clap",
  "gmux-daemon",
@@ -726,11 +726,11 @@ dependencies = [
 
 [[package]]
 name = "gmux-bench-workload"
-version = "0.1.3"
+version = "0.1.4"
 
 [[package]]
 name = "gmux-daemon"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ghostty-vt",
  "gmux-proto",
@@ -743,14 +743,14 @@ dependencies = [
 
 [[package]]
 name = "gmux-mock"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "gmux-proto",
 ]
 
 [[package]]
 name = "gmux-oracle"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ghostty-vt",
  "gmux-proto",
@@ -760,11 +760,11 @@ dependencies = [
 
 [[package]]
 name = "gmux-proto"
-version = "0.1.3"
+version = "0.1.4"
 
 [[package]]
 name = "gmux-viewer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "gmux-mock",
  "gmux-proto",
