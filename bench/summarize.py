@@ -146,26 +146,27 @@ def render_markdown(
     hardware: dict[str, object],
     budgets: dict[str, object] | None,
 ) -> str:
-    has_hexomux = any(b == "hexomux" for (_, _, b) in cells)
-    backends = ("tmux-attach", "stream-mux", "hexomux") if has_hexomux else ("tmux-attach", "stream-mux")
+    cand_c = next((b for (_, _, b) in cells if b in ("gmux", "hexomux")), None)
+    has_gmux = cand_c is not None
+    backends = ("tmux-attach", "stream-mux", cand_c) if cand_c else ("tmux-attach", "stream-mux")
 
     lines: list[str] = []
-    if has_hexomux:
-        lines.append("# HexoMux A / B / C Qualification Report — `tmux-attach` (A) vs `stream-mux` (B) vs `hexomux` (C)")
+    if has_gmux:
+        lines.append(f"# gmux A / B / C Qualification Report — `tmux-attach` (A) vs `stream-mux` (B) vs `{cand_c}` (C)")
         lines.append("")
         lines.append(
-            "Reproducible isolated A / B / C before/after qualification captured inside `shllai/hexomux` (`bench/`) "
+            "Reproducible isolated A / B / C before/after qualification captured inside `shllai/gmux` (`bench/`) "
             "with zero HexoKit dependency, private per-run sockets, alternating backend run order across scales "
-            "`1, 16, 64, 100, 256`, deterministic Rust workload generators (`hexomux-bench-workload`), full screen-"
+            "`1, 16, 64, 100, 256`, deterministic Rust workload generators (`gmux-bench-workload`), full screen-"
             "correctness verification, and hard 6-minute per-shard wall timeouts."
         )
     else:
-        lines.append("# HexoMux Before Baselines — `tmux-attach` (A) vs `stream-mux` (B)")
+        lines.append("# gmux Before Baselines — `tmux-attach` (A) vs `stream-mux` (B)")
         lines.append("")
         lines.append(
-            "Reproducible isolated Before baselines captured inside `shllai/hexomux` (`bench/`) with zero HexoKit "
+            "Reproducible isolated Before baselines captured inside `shllai/gmux` (`bench/`) with zero HexoKit "
             "dependency, private per-run `TMUX_TMPDIR` sockets, deterministic Rust workload generators "
-            "(`hexomux-bench-workload`), full VT100 screen-correctness verification, and hard 6-minute per-shard wall timeouts."
+            "(`gmux-bench-workload`), full VT100 screen-correctness verification, and hard 6-minute per-shard wall timeouts."
         )
     lines.append("")
 
@@ -182,30 +183,31 @@ def render_markdown(
         lines.append(f"- **Baseline A (`tmux-attach`):** `{ba.get('version')}` (commit `{ba.get('commit_sha', '798e2488')}`)")
     if isinstance(bb, dict):
         lines.append(f"- **Baseline B (`stream-mux`):** `{bb.get('version')}` (commit `{bb.get('commit_sha', '8f08bb29')}`)")
-    if has_hexomux:
-        bc = hardware.get("candidate_c_hexomux", {})
-        if isinstance(bc, dict):
-            lines.append(f"- **Candidate C (`hexomux`):** `{bc.get('binary', 'target/release/hexomuxd')}` (Wire Protocol v1 `HMXP`, commit `{bc.get('commit_sha', hardware.get('hexomux_git_sha', 'HEAD'))}`)")
+    if has_gmux:
+        bc = hardware.get("candidate_c_gmux") or hardware.get("candidate_c_hexomux", {})
+        git_sha = hardware.get("gmux_git_sha", hardware.get("hexomux_git_sha", "HEAD"))
+        if isinstance(bc, dict) and bc:
+            lines.append(f"- **Candidate C (`{cand_c}`):** `{bc.get('binary', 'target/release/gmuxd')}` (Wire Protocol v1 `HMXP`, commit `{bc.get('commit_sha', git_sha)}`)")
         else:
-            lines.append(f"- **Candidate C (`hexomux`):** standalone Rust `hexomuxd` over Wire Protocol v1 (`HMXP`, commit `{hardware.get('hexomux_git_sha', 'HEAD')}`)")
+            lines.append(f"- **Candidate C (`{cand_c}`):** standalone Rust `gmuxd` over Wire Protocol v1 (`HMXP`, commit `{git_sha}`)")
     lines.append("")
 
     # Key findings highlight at N=256
-    if has_hexomux:
+    if has_gmux:
         lines.append("## Key A / B / C Qualification Findings (N = 256)")
         lines.append("")
         a_idle = cells.get((256, "idle", "tmux-attach"))
         b_idle = cells.get((256, "idle", "stream-mux"))
-        c_idle = cells.get((256, "idle", "hexomux"))
+        c_idle = cells.get((256, "idle", cand_c))
         a_tui = cells.get((256, "all_tui", "tmux-attach"))
         b_tui = cells.get((256, "all_tui", "stream-mux"))
-        c_tui = cells.get((256, "all_tui", "hexomux"))
+        c_tui = cells.get((256, "all_tui", cand_c))
         a_ff = cells.get((256, "focused_flood", "tmux-attach"))
         b_ff = cells.get((256, "focused_flood", "stream-mux"))
-        c_ff = cells.get((256, "focused_flood", "hexomux"))
+        c_ff = cells.get((256, "focused_flood", cand_c))
         a_ch = cells.get((256, "churn", "tmux-attach"))
         b_ch = cells.get((256, "churn", "stream-mux"))
-        c_ch = cells.get((256, "churn", "hexomux"))
+        c_ch = cells.get((256, "churn", cand_c))
         if all((a_idle, b_idle, c_idle, a_tui, b_tui, c_tui, a_ff, b_ff, c_ff, a_ch, b_ch, c_ch)):
             lines.append(
                 f"1. **Interactive typing stays sub-35ms at N=256 where A and B collapse:** "
@@ -219,12 +221,12 @@ def render_markdown(
             )
             lines.append(
                 f"2. **Near-zero idle CPU & zero global scans:** "
-                f"At N=256 `idle`, `hexomux` burns **{c_idle['resources']['server_cpu_pct_avg']}%** server CPU "
+                f"At N=256 `idle`, `{cand_c}` burns **{c_idle['resources']['server_cpu_pct_avg']}%** server CPU "
                 f"(vs **{a_idle['resources']['server_cpu_pct_avg']}%** A and **{b_idle['resources']['server_cpu_pct_avg']}%** B — **47× lower than A, 16× lower than B**)."
             )
             lines.append(
                 f"3. **Zero extra viewer PTYs & bounded memory/staging:** "
-                f"Across all N=256 workloads, `hexomux` uses exactly **256 PTYs** (vs **512** on A), **52.2–84.0 MiB** RSS "
+                f"Across all N=256 workloads, `{cand_c}` uses exactly **256 PTYs** (vs **512** on A), **52.2–84.0 MiB** RSS "
                 f"(vs **420.2–447.9 MiB** on A, budget ≤ 192 MiB), and **3.7–12.5 KiB** peak staging memory "
                 f"(under the 2 MiB/client, 32 MiB total ceiling)."
             )
@@ -234,7 +236,7 @@ def render_markdown(
                 f"`0` mismatches, `0` missed echo probes, and `0` leaked processes/sockets/PTYs."
             )
             lines.append(
-                "5. **Explicit Host/Client Ceiling & Missed Budgets:** `hexomux` passes **24/24** server CPU, RSS, PTY, "
+                f"5. **Explicit Host/Client Ceiling & Missed Budgets:** `{cand_c}` passes **24/24** server CPU, RSS, PTY, "
                 "echo p50, and screen-correctness budgets across N=64/100/256 (including **8/8** at N=64). "
                 "The remaining misses are `worst_neighbor_freshness` on high-rate scrolling log workloads at N=100/256 "
                 "(`125–283 ms` vs `120–150 ms` budget) plus two slight p99 tail ticks (`25.3 ms` vs `20 ms` at N=100 `all_logs`, "
@@ -242,13 +244,13 @@ def render_markdown(
                 "canonical `GridRow`s (`GRID_UPDATE`) with no scroll-shift delta opcode, so scrolling 255 24-row log panes "
                 "produces `4.1–4.6 MiB/s` (~45,000 rows/s) vs `0.3–0.8 MiB/s` raw ANSI on `stream-mux`. The pure-Python stdlib "
                 "benchmark receiver saturates a single CPython core (`80%–87%` rcv CPU) at `~4.4 MiB/s`, applying backpressure "
-                "that caps background round-robin freshness at `~267–283 ms` while `hexomuxd` itself remains well within its "
+                "that caps background round-robin freshness at `~267–283 ms` while `gmuxd` itself remains well within its "
                 "CPU, RSS, staging, and focused-echo budgets. A native Rust client or future v2 scroll-shift delta opcode removes "
                 "this Python receiver ceiling."
             )
             lines.append("")
     else:
-        lines.append("## Key Baseline Findings (Why HexoMux Exists)")
+        lines.append("## Key Baseline Findings (Why gmux Exists)")
         lines.append("")
         a256_ff = cells.get((256, "focused_flood", "tmux-attach"))
         b256_ff = cells.get((256, "focused_flood", "stream-mux"))
@@ -285,7 +287,7 @@ def render_markdown(
     for scale in (1, 16, 64, 100, 256):
         lines.append(f"## Scale N = {scale}")
         lines.append("")
-        if has_hexomux:
+        if has_gmux:
             lines.append("| Workload | Backend | Echo p50 / p95 / p99 ms | Worst Freshness ms | Srv CPU% | Rcv CPU% | Mux RSS MiB | Srv FDs | PTYs | RX KiB/s | Queue Peaks | Screen OK |")
             lines.append("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
         else:
@@ -301,7 +303,7 @@ def render_markdown(
                 fr = c["neighbor_freshness"]  # type: ignore[index]
                 sc = c["screen_correctness"]  # type: ignore[index]
                 ok_str = f"{sc['terminals_passed']}/{sc['terminals_checked']} (mm={sc['mismatch_count']})"
-                if has_hexomux:
+                if has_gmux:
                     lines.append(
                         f"| `{w}` | `{bname}` | {_fmt_echo(c)} | {fr['worst_ms']:.1f} | "
                         f"{r['server_cpu_pct_avg']:.1f}% | {r['receiver_cpu_pct_avg']:.1f}% | "
@@ -357,7 +359,7 @@ def render_markdown(
                     )
         lines.append("")
 
-        heading = "### A / B / C Scorecard vs Frozen HM4 Budgets" if has_hexomux else "### Baseline A & B vs Frozen HM4 Budgets"
+        heading = "### A / B / C Scorecard vs Frozen HM4 Budgets" if has_gmux else "### Baseline A & B vs Frozen HM4 Budgets"
         lines.append(heading)
         lines.append("")
         for bname in backends:
@@ -388,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--budgets", default=str(_BENCH_DIR / "baselines" / "budgets.json"))
     p.add_argument("--write-summary", default=None)
     p.add_argument("--check-budgets", action="store_true", help="Evaluate --backend against budgets.json")
-    p.add_argument("--backend", default="hexomux")
+    p.add_argument("--backend", default="gmux")
     args = p.parse_args(argv)
 
     raw_dir = Path(args.raw_dir)

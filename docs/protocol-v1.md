@@ -1,14 +1,14 @@
-# HexoMux Wire Protocol v1 (`HMXP`)
+# gmux Wire Protocol v1 (`HMXP`)
 
 Status: **Frozen v1 Contract**  
-Reference Implementation: `crates/hexomux-proto`  
-Golden Fixtures & Mock Server: `fixtures/v1/` and `crates/hexomux-mock`
+Reference Implementation: `crates/gmux-proto`  
+Golden Fixtures & Mock Server: `fixtures/v1/` and `crates/gmux-mock`
 
 ---
 
 ## 1. Design Principles & Identity Model
 
-HexoMux Wire Protocol v1 is a versioned, length-prefixed binary protocol for streaming live terminal grids and delivering low-latency interactive input between a standalone HexoMux server and one or more clients (headless clients, standalone visual viewer, or future HexoKit clients).
+gmux Wire Protocol v1 (`HMXP`) is a versioned, length-prefixed binary protocol for streaming live terminal grids and delivering low-latency interactive input between a standalone `gmuxd` server and one or more clients (headless clients, standalone visual viewer, or `grid` clients).
 
 Key invariants:
 
@@ -153,7 +153,7 @@ Rules:
 - **`TerminalState`:** `0` (`Running`) | `1` (`Exited { exit_code: Option<i32>, signal: Option<u32> }`) | `2` (`Restorable` — manifest-reloaded terminal awaiting explicit `TERMINAL_RESPAWN`; gated by `CAP_RESTORABLE_STATE`, downgraded to `Exited { exit_code: None, signal: None }` for clients that do not negotiate `CAP_RESTORABLE_STATE`)
 - **`TerminalInfo`:** `terminal_ref: TerminalRef`, `cols: u16`, `rows: u16`, `state: TerminalState`, `title: str_u16`, `created_at_ms: u64`
 
-**PTY Self-Identity Environment Injection:** Servers authoritatively inject `HEXOMUX_TERMINAL_ID`, `HEXOMUX_INCARNATION`, and `HEXOMUX_SOCKET` into every spawned and respawned PTY process so in-terminal tools self-locate unambiguously across per-workspace `hexomuxd` instances. Caller-supplied values for these keys are ignored, and they are never persisted in `manifest.json`. Ephemeral/secret environment variables (marked via `HEXOMUX_EPHEMERAL_ENV=K1,K2` or `*`, matching well-known secret key suffixes, or matching daemon `--manifest-exclude-env` patterns) are delivered to the child PTY but excluded from persisted manifest descriptors.
+**PTY Self-Identity Environment Injection:** Servers authoritatively inject `GMUX_TERMINAL_ID`, `GMUX_INCARNATION`, and `GMUX_SOCKET` into every spawned and respawned PTY process so in-terminal tools self-locate unambiguously across per-workspace `gmuxd` instances. Caller-supplied values for these keys are ignored, and they are never persisted in `manifest.json`. Ephemeral/secret environment variables (marked via `GMUX_EPHEMERAL_ENV=K1,K2` or `*`, matching well-known secret key suffixes, or matching daemon `--manifest-exclude-env` patterns) are delivered to the child PTY but excluded from persisted manifest descriptors.
 
 ### 7.1 Session & Control (`0x0001..=0x0006`)
 

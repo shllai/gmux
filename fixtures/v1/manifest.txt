@@ -1,4 +1,4 @@
-# HexoMux Wire Protocol v1 Golden Fixtures
+# gmux Wire Protocol v1 (HMXP) Golden Fixtures
 # Format: <filename> | <bytes> | <wire_frames> | <logical_messages> | <description>
 normal_screen_basic.hmx | 522 | 4 | 4 | Handshake + normal screen snapshot + dirty-row update with ANSI/256 colors and SGR styles
 alternate_screen_switch.hmx | 745 | 4 | 4 | Normal -> Alternate screen switch, alt-screen dirty update, and return to Normal screen

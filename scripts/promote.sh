@@ -6,7 +6,7 @@ set -euo pipefail
 #
 # Usage: promote.sh [tag]
 
-REPO="${HEXOMUX_REPO:-shllai/hexomux}"
+REPO="${GMUX_REPO:-shllai/gmux}"
 WORKFLOW="release.yml"
 
 usage() {
@@ -102,10 +102,10 @@ ver="${tag#v}"
 assets="$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name')"
 for required in \
   "checksums.txt" \
-  "hexomux-${ver}-darwin-amd64.tar.gz" \
-  "hexomux-${ver}-darwin-arm64.tar.gz" \
-  "hexomux-${ver}-linux-amd64.tar.gz" \
-  "hexomux-${ver}-linux-arm64.tar.gz"; do
+  "gmux-${ver}-darwin-amd64.tar.gz" \
+  "gmux-${ver}-darwin-arm64.tar.gz" \
+  "gmux-${ver}-linux-amd64.tar.gz" \
+  "gmux-${ver}-linux-arm64.tar.gz"; do
   if ! printf '%s\n' "$assets" | grep -Fxq "$required"; then
     echo "ERROR: Release '${tag}' is missing required asset '${required}'. Refusing to promote." >&2
     exit 1

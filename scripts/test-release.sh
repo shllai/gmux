@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# scripts/test-release.sh — Hermetic test suite for HexoMux release pipeline:
+# scripts/test-release.sh — Hermetic test suite for gmux release pipeline:
 #   - bash -n syntax checks + YAML validation of release/CI workflows
 #   - scripts/build-ghostty-vt-linux.sh arch resolution (x86_64 & aarch64)
 #   - scripts/release.sh --dry-run (zero mutation) + full isolated git bump/commit/tag/push
@@ -9,7 +9,7 @@ set -euo pipefail
 #   - scripts/package-release.sh tarball + checksums.txt smoke check
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hexomux-release-test.XXXXXX")"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/gmux-release-test.XXXXXX")"
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
 fail() {
@@ -76,6 +76,14 @@ expected = {
     ("linux", "arm64", "ubuntu-24.04-arm"),
 }
 assert platforms == expected, f"unexpected build matrix: {platforms}"
+rel_text = open(sys.argv[1], "r", encoding="utf-8").read()
+ci_text = open(sys.argv[2], "r", encoding="utf-8").read()
+assert "hexomux" not in rel_text.lower(), "release.yml still references hexomux"
+assert "hexomux" not in ci_text.lower(), "ci.yml still references hexomux"
+assert "-p gmux --bin gmux" in rel_text and "-p gmux-daemon --bin gmuxd" in rel_text, (
+    "release.yml must build gmux and gmuxd"
+)
+assert "dist/gmux-*.tar.gz" in rel_text, "release.yml must publish gmux-*.tar.gz archives"
 print(f"Validated {len(sys.argv) - 1} workflow files (4 native release platforms verified)")
 PY
 elif command -v yq >/dev/null 2>&1; then
@@ -88,30 +96,30 @@ fi
 
 echo "==> [3/6] Arch-aware Linux libghostty-vt helper checks"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
+  "$(GMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
   "x86_64" "x86_64 arch"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=amd64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
+  "$(GMUX_LINUX_ARCH=amd64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
   "x86_64" "amd64 normalized to x86_64"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
+  "$(GMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
   "aarch64" "aarch64 arch"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=arm64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
+  "$(GMUX_LINUX_ARCH=arm64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch)" \
   "aarch64" "arm64 normalized to aarch64"
 assert_eq \
-  "$(HOME=/tmp/h HEXOMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-cache-dir)" \
-  "/tmp/h/.cache/hexomux-ghostty-vt/1.0.1/linux-x86_64" "x86_64 cache dir"
+  "$(HOME=/tmp/h GMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-cache-dir)" \
+  "/tmp/h/.cache/gmux-ghostty-vt/1.0.1/linux-x86_64" "x86_64 cache dir"
 assert_eq \
-  "$(HOME=/tmp/h HEXOMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-cache-dir)" \
-  "/tmp/h/.cache/hexomux-ghostty-vt/1.0.1/linux-aarch64" "aarch64 cache dir"
+  "$(HOME=/tmp/h GMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-cache-dir)" \
+  "/tmp/h/.cache/gmux-ghostty-vt/1.0.1/linux-aarch64" "aarch64 cache dir"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-zig-url)" \
+  "$(GMUX_LINUX_ARCH=x86_64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-zig-url)" \
   "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz" "x86_64 zig url"
 assert_eq \
-  "$(HEXOMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-zig-url)" \
+  "$(GMUX_LINUX_ARCH=aarch64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-zig-url)" \
   "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz" "aarch64 zig url"
-if HEXOMUX_LINUX_ARCH=riscv64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch >/dev/null 2>&1; then
+if GMUX_LINUX_ARCH=riscv64 "${REPO_ROOT}/scripts/build-ghostty-vt-linux.sh" --print-arch >/dev/null 2>&1; then
   fail "expected riscv64 to fail"
 fi
 
@@ -218,15 +226,15 @@ case "$1 $2" in
     if [ "${PROMOTE_MISSING_ASSET:-0}" = "1" ]; then
       printf '%s\n' \
         "checksums.txt" \
-        "hexomux-0.1.1-darwin-amd64.tar.gz" \
-        "hexomux-0.1.1-linux-amd64.tar.gz"
+        "gmux-0.1.1-darwin-amd64.tar.gz" \
+        "gmux-0.1.1-linux-amd64.tar.gz"
     else
       printf '%s\n' \
         "checksums.txt" \
-        "hexomux-0.1.1-darwin-amd64.tar.gz" \
-        "hexomux-0.1.1-darwin-arm64.tar.gz" \
-        "hexomux-0.1.1-linux-amd64.tar.gz" \
-        "hexomux-0.1.1-linux-arm64.tar.gz"
+        "gmux-0.1.1-darwin-amd64.tar.gz" \
+        "gmux-0.1.1-darwin-arm64.tar.gz" \
+        "gmux-0.1.1-linux-amd64.tar.gz" \
+        "gmux-0.1.1-linux-arm64.tar.gz"
     fi
     ;;
   "release edit")
@@ -245,7 +253,7 @@ promo_log="${TMP_ROOT}/promote.log"
   cd "$fixture_repo"
   # Default tag (picks latest v0.1.1) succeeds and promotes
   PATH="${promo_bin}:${PATH}" PROMOTE_LOG="$promo_log" ./scripts/promote.sh >/dev/null
-  grep -Fq "release edit v0.1.1 --repo shllai/hexomux --prerelease=false --latest" "$promo_log" \
+  grep -Fq "release edit v0.1.1 --repo shllai/gmux --prerelease=false --latest" "$promo_log" \
     || fail "promote.sh did not call gh release edit for v0.1.1"
 
   # Refuses failed CI run
@@ -263,9 +271,9 @@ promo_log="${TMP_ROOT}/promote.log"
 
 echo "==> [6/6] Local tarball + checksums.txt smoke check"
 bin_dir=""
-if [ -x "${REPO_ROOT}/target/release/hexomux" ] && [ -x "${REPO_ROOT}/target/release/hexomuxd" ]; then
+if [ -x "${REPO_ROOT}/target/release/gmux" ] && [ -x "${REPO_ROOT}/target/release/gmuxd" ]; then
   bin_dir="${REPO_ROOT}/target/release"
-elif [ -x "${REPO_ROOT}/target/debug/hexomux" ] && [ -x "${REPO_ROOT}/target/debug/hexomuxd" ]; then
+elif [ -x "${REPO_ROOT}/target/debug/gmux" ] && [ -x "${REPO_ROOT}/target/debug/gmuxd" ]; then
   bin_dir="${REPO_ROOT}/target/debug"
 fi
 
@@ -292,12 +300,12 @@ if [ -n "$bin_dir" ]; then
     --bin-dir "$bin_dir" \
     --out-dir "$pkg_out" >/dev/null
 
-  tarball="hexomux-${ws_ver}-${host_os}-${host_arch}.tar.gz"
+  tarball="gmux-${ws_ver}-${host_os}-${host_arch}.tar.gz"
   [ -f "${pkg_out}/${tarball}" ] || fail "missing tarball ${tarball}"
 
-  # Verify tarball contains exactly hexomux and hexomuxd at root
+  # Verify tarball contains exactly gmux and gmuxd at root
   entries="$(tar -tzf "${pkg_out}/${tarball}" | LC_ALL=C sort)"
-  assert_eq "$entries" "$(printf 'hexomux\nhexomuxd')" "tarball entries"
+  assert_eq "$entries" "$(printf 'gmux\ngmuxd')" "tarball entries"
 
   # Verify checksums.txt generation & verification
   (
@@ -316,4 +324,4 @@ else
   echo "Skipping tarball binary smoke check (binaries not built yet)"
 fi
 
-echo "ALL HEXOMUX RELEASE PIPELINE TESTS PASSED."
+echo "ALL GMUX RELEASE PIPELINE TESTS PASSED."
