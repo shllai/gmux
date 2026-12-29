@@ -1,4 +1,4 @@
-"""Deterministic screen correctness oracle matching `hexomux-bench-workload` bit-for-bit."""
+"""Deterministic screen correctness oracle matching `gmux-bench-workload` bit-for-bit."""
 
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 
 from .backends import (
-    HexoMuxBackend,
+    GmuxBackend,
     MuxBackend,
     TerminalSpec,
     TmuxAttachBackend,
@@ -110,8 +110,8 @@ def make_backend(backend_name: str, binary_path: str) -> MuxBackend:
         return TmuxAttachBackend(binary_path)
     if backend_name == "stream-mux":
         return TmuxStreamMuxBackend(binary_path)
-    if backend_name == "hexomux":
-        return HexoMuxBackend(binary_path)
+    if backend_name == "gmux":
+        return GmuxBackend(binary_path)
     raise ValueError(f"unsupported backend: {backend_name!r}")
 
 

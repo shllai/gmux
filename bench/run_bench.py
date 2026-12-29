@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI entrypoint for the isolated HexoMux before/after benchmark harness."""
+"""CLI entrypoint for the isolated gmux before/after benchmark harness."""
 
 from __future__ import annotations
 
@@ -28,40 +28,40 @@ from harness.workloads import (  # noqa: E402
 
 def _discover_workload_bin(repo_root: Path) -> str:
     candidates = [
-        repo_root / "target" / "release" / "hexomux-bench-workload",
-        repo_root / "target" / "debug" / "hexomux-bench-workload",
+        repo_root / "target" / "release" / "gmux-bench-workload",
+        repo_root / "target" / "debug" / "gmux-bench-workload",
     ]
     for c in candidates:
         if c.is_file() and os.access(c, os.X_OK):
             return str(c)
     raise FileNotFoundError(
-        "hexomux-bench-workload binary not found; build it with "
-        "`cargo build --release -p hexomux-bench-workload`"
+        "gmux-bench-workload binary not found; build it with "
+        "`cargo build --release -p gmux-bench-workload`"
     )
 
 
-def _discover_hexomuxd_bin(repo_root: Path) -> str:
+def _discover_gmuxd_bin(repo_root: Path) -> str:
     candidates = [
-        repo_root / "target" / "release" / "hexomuxd",
-        repo_root / "target" / "debug" / "hexomuxd",
+        repo_root / "target" / "release" / "gmuxd",
+        repo_root / "target" / "debug" / "gmuxd",
     ]
     for c in candidates:
         if c.is_file() and os.access(c, os.X_OK):
             return str(c)
     raise FileNotFoundError(
-        "hexomuxd binary not found; build it with "
-        "`cargo build --release -p hexomux-daemon --bin hexomuxd`"
+        "gmuxd binary not found; build it with "
+        "`cargo build --release -p gmux-daemon --bin gmuxd`"
     )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Run isolated HexoMux before/after benchmark shards."
+        description="Run isolated gmux before/after benchmark shards."
     )
     p.add_argument(
         "--backend",
         required=True,
-        choices=["tmux-attach", "stream-mux", "hexomux"],
+        choices=["tmux-attach", "stream-mux", "gmux"],
         help="Multiplexer backend under test.",
     )
     p.add_argument(
@@ -70,9 +70,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path to tmux binary (defaults to `tmux` on PATH).",
     )
     p.add_argument(
-        "--hexomuxd-bin",
+        "--gmuxd-bin",
         default=None,
-        help="Path to compiled `hexomuxd` binary (defaults to target/release/hexomuxd).",
+        help="Path to compiled `gmuxd` binary (defaults to target/release/gmuxd).",
     )
     p.add_argument(
         "--commit-sha",
@@ -82,7 +82,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--workload-bin",
         default=None,
-        help="Path to compiled `hexomux-bench-workload` binary.",
+        help="Path to compiled `gmux-bench-workload` binary.",
     )
     p.add_argument(
         "--scale",
@@ -171,8 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     repo_root = _BENCH_DIR.parent
 
-    if args.backend == "hexomux":
-        backend_bin = args.hexomuxd_bin or _discover_hexomuxd_bin(repo_root)
+    if args.backend == "gmux":
+        backend_bin = args.gmuxd_bin or _discover_gmuxd_bin(repo_root)
     else:
         backend_bin = args.tmux_bin or shutil.which("tmux")
         if not backend_bin:
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
 
     shard_wall = round(time.monotonic() - t_shard_start, 3)
 
-    bin_flag = "--hexomuxd-bin" if args.backend == "hexomux" else "--tmux-bin"
+    bin_flag = "--gmuxd-bin" if args.backend == "gmux" else "--tmux-bin"
     replay_cmd = (
         f"python3 bench/run_bench.py --backend {args.backend} {bin_flag} {backend_bin} "
         f"--scale {args.scale} --shard {shard_label} --duration-secs {args.duration_secs} "

@@ -30,18 +30,18 @@ from harness.vt100 import VT100Screen  # noqa: E402
 
 def _find_workload_bin() -> str:
     for p in (
-        _REPO_ROOT / "target" / "release" / "hexomux-bench-workload",
-        _REPO_ROOT / "target" / "debug" / "hexomux-bench-workload",
+        _REPO_ROOT / "target" / "release" / "gmux-bench-workload",
+        _REPO_ROOT / "target" / "debug" / "gmux-bench-workload",
     ):
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
-    raise FileNotFoundError("build hexomux-bench-workload first with cargo build")
+    raise FileNotFoundError("build gmux-bench-workload first with cargo build")
 
 
-def _find_hexomuxd_bin() -> str | None:
+def _find_gmuxd_bin() -> str | None:
     for p in (
-        _REPO_ROOT / "target" / "release" / "hexomuxd",
-        _REPO_ROOT / "target" / "debug" / "hexomuxd",
+        _REPO_ROOT / "target" / "release" / "gmuxd",
+        _REPO_ROOT / "target" / "debug" / "gmuxd",
     ):
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
@@ -286,21 +286,21 @@ def test_committed_baselines_and_budgets() -> None:
     print("PASS: test_committed_baselines_and_budgets (80 cells verified)")
 
 
-def test_live_hexomux_and_fault_injection(workload_bin: str) -> None:
-    hexomuxd_bin = _find_hexomuxd_bin()
-    if not hexomuxd_bin:
-        print("SKIP: test_live_hexomux_and_fault_injection (hexomuxd binary not built)")
+def test_live_gmux_and_fault_injection(workload_bin: str) -> None:
+    gmuxd_bin = _find_gmuxd_bin()
+    if not gmuxd_bin:
+        print("SKIP: test_live_gmux_and_fault_injection (gmuxd binary not built)")
         return
 
-    with tempfile.TemporaryDirectory(prefix="hm-hex-test-") as td:
+    with tempfile.TemporaryDirectory(prefix="hm-gmux-test-") as td:
         # 1. Clean smoke cell (N=2: idle, focused_flood, resize, slow_reader) -> MUST PASS with 0 extra PTYs
-        ok_json = Path(td) / "hex_ok.json"
+        ok_json = Path(td) / "gmux_ok.json"
         res = subprocess.run(
             [
                 sys.executable,
                 str(_BENCH_DIR / "run_bench.py"),
-                "--backend", "hexomux",
-                "--hexomuxd-bin", hexomuxd_bin,
+                "--backend", "gmux",
+                "--gmuxd-bin", gmuxd_bin,
                 "--workload-bin", workload_bin,
                 "--scale", "2",
                 "--workloads", "idle,focused_flood,resize,slow_reader",
@@ -313,27 +313,27 @@ def test_live_hexomux_and_fault_injection(workload_bin: str) -> None:
             text=True,
             timeout=90,
         )
-        assert res.returncode == 0, f"expected hexomux smoke pass rc=0, got {res.returncode}\nstderr={res.stderr}"
+        assert res.returncode == 0, f"expected gmux smoke pass rc=0, got {res.returncode}\nstderr={res.stderr}"
         data = json.loads(ok_json.read_text(encoding="utf-8"))
         assert data["passed"] is True
         assert len(data["cells"]) == 4
         for cell in data["cells"]:
-            assert cell["passed"] is True, f"hexomux cell failed: {cell}"
+            assert cell["passed"] is True, f"gmux cell failed: {cell}"
             assert cell["screen_correctness"]["mismatch_count"] == 0
             assert cell["cleanup"]["cleanup_ok"] is True
             assert cell["focused_input_to_echo"]["sample_count"] > 0
             assert cell["resources"]["total_ptys_peak"] <= 2
             assert isinstance(cell.get("queue_peaks"), dict), f"missing queue_peaks: {cell}"
-        print("PASS: test_live_hexomux_smoke (N=2 idle,focused_flood,resize,slow_reader)")
+        print("PASS: test_live_gmux_smoke (N=2 idle,focused_flood,resize,slow_reader)")
 
-        # 2. Deliberate fault test #1: broken-screen detection on hexomux -> MUST FAIL with row 5 diff
-        bad_json = Path(td) / "hex_bad.json"
+        # 2. Deliberate fault test #1: broken-screen detection on gmux -> MUST FAIL with row 5 diff
+        bad_json = Path(td) / "gmux_bad.json"
         res_bad = subprocess.run(
             [
                 sys.executable,
                 str(_BENCH_DIR / "run_bench.py"),
-                "--backend", "hexomux",
-                "--hexomuxd-bin", hexomuxd_bin,
+                "--backend", "gmux",
+                "--gmuxd-bin", gmuxd_bin,
                 "--workload-bin", workload_bin,
                 "--scale", "2",
                 "--workloads", "idle",
@@ -347,24 +347,24 @@ def test_live_hexomux_and_fault_injection(workload_bin: str) -> None:
             text=True,
             timeout=45,
         )
-        assert res_bad.returncode == 1, f"expected hexomux broken-screen rc=1, got {res_bad.returncode}"
+        assert res_bad.returncode == 1, f"expected gmux broken-screen rc=1, got {res_bad.returncode}"
         bad_data = json.loads(bad_json.read_text(encoding="utf-8"))
         assert bad_data["passed"] is False
         cell0 = bad_data["cells"][0]
         assert cell0["screen_correctness"]["mismatch_count"] >= 1
         assert cell0["screen_correctness"]["mismatches_sample"][0]["row"] == 5
         assert cell0["cleanup"]["cleanup_ok"] is True
-        print("PASS: test_hexomux_fault_broken_screen_detection")
+        print("PASS: test_gmux_fault_broken_screen_detection")
 
-        # 3. Deliberate fault test #2: hard wall-clock timeout cleanup on hexomux -> rc=124, 0 leaks
-        to_json = Path(td) / "hex_timeout.json"
+        # 3. Deliberate fault test #2: hard wall-clock timeout cleanup on gmux -> rc=124, 0 leaks
+        to_json = Path(td) / "gmux_timeout.json"
         t0 = time.monotonic()
         res_to = subprocess.run(
             [
                 sys.executable,
                 str(_BENCH_DIR / "run_bench.py"),
-                "--backend", "hexomux",
-                "--hexomuxd-bin", hexomuxd_bin,
+                "--backend", "gmux",
+                "--gmuxd-bin", gmuxd_bin,
                 "--workload-bin", workload_bin,
                 "--scale", "2",
                 "--workloads", "idle",
@@ -379,15 +379,15 @@ def test_live_hexomux_and_fault_injection(workload_bin: str) -> None:
             timeout=20,
         )
         elapsed = time.monotonic() - t0
-        assert res_to.returncode == 124, f"expected hexomux timeout rc=124, got {res_to.returncode}\nstderr={res_to.stderr}"
-        assert elapsed < 10.0, f"hexomux timeout cleanup took too long: {elapsed:.2f}s"
+        assert res_to.returncode == 124, f"expected gmux timeout rc=124, got {res_to.returncode}\nstderr={res_to.stderr}"
+        assert elapsed < 10.0, f"gmux timeout cleanup took too long: {elapsed:.2f}s"
         to_data = json.loads(to_json.read_text(encoding="utf-8"))
         assert to_data["timed_out"] is True
         cl = to_data["cells"][0]["cleanup"]
-        assert cl["cleanup_ok"] is True, f"hexomux cleanup leaked: {cl}"
+        assert cl["cleanup_ok"] is True, f"gmux cleanup leaked: {cl}"
         assert cl["server_alive_after_cleanup"] is False
         assert cl["socket_dir_exists_after_cleanup"] is False
-        print(f"PASS: test_hexomux_fault_timeout_cleanup (exited rc=124 in {elapsed:.2f}s, 0 leaks)")
+        print(f"PASS: test_gmux_fault_timeout_cleanup (exited rc=124 in {elapsed:.2f}s, 0 leaks)")
 
 
 def test_committed_qualification_results() -> None:
@@ -427,7 +427,7 @@ def main() -> int:
     test_rust_python_oracle_parity(workload_bin)
     test_committed_baselines_and_budgets()
     test_committed_qualification_results()
-    test_live_hexomux_and_fault_injection(workload_bin)
+    test_live_gmux_and_fault_injection(workload_bin)
     test_live_tmux_and_fault_injection(workload_bin)
     print("ALL HARNESS TESTS PASSED")
     return 0

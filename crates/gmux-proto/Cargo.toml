@@ -1,0 +1,11 @@
+[package]
+name = "gmux-proto"
+description = "Wire Protocol v1 (HMXP) types, binary framing, fragmentation, and Unix domain socket transport for gmux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

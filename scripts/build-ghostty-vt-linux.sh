@@ -23,7 +23,7 @@ SRC_SHA256="333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa"
 DEPS_URL="https://release.files.ghostty.org/libghostty-vt/${VERSION}/libghostty-vt-${VERSION}-deps.tar.gz"
 DEPS_SHA256="91a4e10960a52bf5bf4b15aa2a2cddaff8a89d6cd903d3055bda4fd17de3356d"
 
-RAW_ARCH="${HEXOMUX_LINUX_ARCH:-$(uname -m)}"
+RAW_ARCH="${GMUX_LINUX_ARCH:-$(uname -m)}"
 case "$RAW_ARCH" in
   x86_64|amd64)
     ARCH="x86_64"
@@ -39,7 +39,7 @@ case "$RAW_ARCH" in
     ;;
 esac
 
-DEFAULT_CACHE_DIR="${HOME}/.cache/hexomux-ghostty-vt/${VERSION}/linux-${ARCH}"
+DEFAULT_CACHE_DIR="${HOME}/.cache/gmux-ghostty-vt/${VERSION}/linux-${ARCH}"
 ZIG_URL="https://ziglang.org/download/${ZIG_VERSION}/zig-${ARCH}-linux-${ZIG_VERSION}.tar.xz"
 
 case "${1:-}" in
@@ -98,7 +98,7 @@ if [[ -z "$ZIG_BIN" ]]; then
 fi
 
 echo "Building libghostty-vt ${VERSION} for ${ZIG_TARGET} using $("$ZIG_BIN" version)..."
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/hexomux-ghostty-vt.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gmux-ghostty-vt.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 curl -fsSL "$SRC_URL" -o "${WORK_DIR}/src.tar.gz"

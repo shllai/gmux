@@ -372,7 +372,7 @@ def collect_hardware_metadata(tmux_a_bin: str | None = None, tmux_b_bin: str | N
     except Exception:
         pass
     try:
-        meta["hexomux_git_sha"] = subprocess.check_output(
+        meta["gmux_git_sha"] = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True
         ).strip()
     except Exception:

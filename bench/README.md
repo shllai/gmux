@@ -1,17 +1,17 @@
-# HexoMux Isolated Before/After Benchmark Harness (`bench/`)
+# gmux Isolated Before/After Benchmark Harness (`bench/`)
 
 Standalone, reproducible, zero-HexoKit-dependency benchmark harness for comparing:
 
 - **Baseline A (`tmux-attach`):** `tmux 3.8a-hk8` (commit `798e2488`) — classic 1 PTY + 1 `tmux attach-session` client per live terminal.
 - **Baseline B (`stream-mux`):** `tmux 3.8a-hk7` (commit `8f08bb29`) — binary multiplexed `tmux stream-mux` over a single stdin/stdout pipe.
-- **Candidate C (`hexomux`, HM4):** Standalone Rust `hexomuxd` over Wire Protocol v1 (`HMXP`) Unix domain sockets (zero helper processes, zero extra viewer PTYs, direct grid decoding).
+- **Candidate C (`gmux`, HM4):** Standalone Rust `gmuxd` over Wire Protocol v1 (`HMXP`) Unix domain sockets (zero helper processes, zero extra viewer PTYs, direct grid decoding).
 
 Full frozen Before baselines live in [`baselines/SUMMARY.md`](baselines/SUMMARY.md) and [`baselines/budgets.json`](baselines/budgets.json). Full alternating-order A / B / C qualification results (120 cells across `N = 1, 16, 64, 100, 256`) live in [`results/SUMMARY.md`](results/SUMMARY.md) and `results/raw/`.
 
 ## Design & Guarantees
 
 - **Zero HexoKit Dependency & Private Sockets:** Strips all `TMUX*`, `RK_*`, `HEXOKIT_*`, and `XK_*` environment variables and allocates an isolated per-run `TMUX_TMPDIR` (`/tmp/hmb-<id>`, mode `0700`, short path safe on macOS) with `-L s -f /dev/null`.
-- **Deterministic Low-Footprint Workload (`crates/hexomux-bench-workload`):** Pure-std Rust binary (`unsafe_code = "forbid"`, 0 external crates, ~1.5 MiB RSS per terminal) using identical `splitmix64` PRNG and `FNV-1a 32` checksums as `bench/harness/oracle.py`.
+- **Deterministic Low-Footprint Workload (`crates/gmux-bench-workload`):** Pure-std Rust binary (`unsafe_code = "forbid"`, 0 external crates, ~1.5 MiB RSS per terminal) using identical `splitmix64` PRNG and `FNV-1a 32` checksums as `bench/harness/oracle.py`.
 - **8 Deterministic Workloads** (fixed seeds from `BASE_SEED = 20260401`, fixed `80x24` default geometry, fixed offered rates):
   1. `idle` — static seeded screens + 15 Hz focused interactive echo probes.
   2. `one_active` — 1 terminal streaming at 200 lines/s among N−1 idle terminals + 15 Hz focused echo.
@@ -29,7 +29,7 @@ Full frozen Before baselines live in [`baselines/SUMMARY.md`](baselines/SUMMARY.
 Build the pure-std Rust workload binary once:
 
 ```bash
-cargo build --release -p hexomux-bench-workload
+cargo build --release -p gmux-bench-workload
 ```
 
 Run unit tests, cross-language Rust↔Python oracle parity tests, and deliberate fault tests (broken-screen detection + timeout cleanup):
@@ -71,27 +71,27 @@ Regenerate summary report and evaluate qualification budgets:
 
 ```bash
 python3 bench/summarize.py --write-summary bench/baselines/SUMMARY.md
-python3 bench/summarize.py --check-budgets --backend hexomux
+python3 bench/summarize.py --check-budgets --backend gmux
 ```
 
-## Running `hexomux` (Candidate C)
+## Running `gmux` (Candidate C)
 
 Build both release binaries:
 
 ```bash
-cargo build --release -p hexomux-bench-workload -p hexomux-daemon --bin hexomuxd
+cargo build --release -p gmux-bench-workload -p gmux-daemon --bin gmuxd
 ```
 
-Run a shard against `hexomuxd` over Protocol v1 (`HMXP`) UDS:
+Run a shard against `gmuxd` over Protocol v1 (`HMXP`) UDS:
 
 ```bash
-python3 bench/run_bench.py --backend hexomux --scale 256 --shard steady --duration-secs 6.0 --wall-timeout-secs 360 --output bench/results/raw/hexomux-n256-steady.json
-python3 bench/run_bench.py --backend hexomux --scale 256 --shard stress --duration-secs 6.0 --wall-timeout-secs 360 --output bench/results/raw/hexomux-n256-stress.json
+python3 bench/run_bench.py --backend gmux --scale 256 --shard steady --duration-secs 6.0 --wall-timeout-secs 360 --output bench/results/raw/gmux-n256-steady.json
+python3 bench/run_bench.py --backend gmux --scale 256 --shard stress --duration-secs 6.0 --wall-timeout-secs 360 --output bench/results/raw/gmux-n256-stress.json
 ```
 
 Regenerate the A / B / C summary report and evaluate frozen HM4 budgets:
 
 ```bash
 python3 bench/summarize.py --raw-dir bench/results/raw --hardware bench/results/hardware.json --write-summary bench/results/SUMMARY.md
-python3 bench/summarize.py --raw-dir bench/results/raw --check-budgets --backend hexomux
+python3 bench/summarize.py --raw-dir bench/results/raw --check-budgets --backend gmux
 ```

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-command standalone headless verification suite for HexoMux (zero HexoKit dependency).
+# One-command standalone headless verification suite for gmux (zero HexoKit dependency).
 # Verifies formatting, clippy, unit tests, 256-terminal mock smoke test, and the independent
 # headless differential oracle (normal/alt screens, truecolor, CJK, emoji/graphemes, erase,
 # scroll, wrap, resize, fragmented frames, multi-subscriber coalescing, reconnect/resync,
@@ -33,20 +33,20 @@ echo "==> [4/6] cargo test --workspace"
 cargo test --workspace
 
 echo "==> [5/6] Standalone independent headless oracle + 256-terminal mock smoke"
-./target/debug/hexomux-oracle
+./target/debug/gmux-oracle
 
-SOCK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/hexomux-verify.XXXXXX")"
+SOCK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gmux-verify.XXXXXX")"
 SOCK="${SOCK_DIR}/mock.sock"
-./target/debug/hexomux-mock-server --socket "$SOCK" --terminals 256 --fps 30 &
+./target/debug/gmux-mock-server --socket "$SOCK" --terminals 256 --fps 30 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; rm -rf "$SOCK_DIR"' EXIT
 for _ in $(seq 1 50); do
   [[ -S "$SOCK" ]] && break
   sleep 0.05
 done
-./target/debug/hexomux-smoke-client --socket "$SOCK" --frames 300 --timeout-secs 10
+./target/debug/gmux-smoke-client --socket "$SOCK" --frames 300 --timeout-secs 10
 
 echo "==> [6/6] Standalone runnable CLI demo"
 ./scripts/demo-cli.sh
 
-echo "ALL HEXOMUX HEADLESS CHECKS PASSED."
+echo "ALL GMUX HEADLESS CHECKS PASSED."

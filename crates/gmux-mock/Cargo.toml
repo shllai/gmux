@@ -1,0 +1,14 @@
+[package]
+name = "gmux-mock"
+description = "Golden fixtures, standalone Wire Protocol v1 mock server, and smoke decoder client for gmux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+gmux-proto = { path = "../gmux-proto" }
+
+[lints]
+workspace = true

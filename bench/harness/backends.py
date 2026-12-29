@@ -4,7 +4,7 @@ Implements:
 - `TmuxAttachBackend` (Baseline A: classic tmux attach, 1 PTY + 1 client per terminal)
 - `TmuxStreamMuxBackend` (Baseline B: tmux binary `stream-mux`, 1 multiplexed pipe)
 
-HM4 (`hexomux`) implements the same `MuxBackend` interface over Wire Protocol v1 UDS.
+HM4 (`gmux`) implements the same `MuxBackend` interface over Wire Protocol v1 UDS.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
 
-from .hexomux_wire import (
+from .gmux_wire import (
     OP_ERROR,
     OP_GRID_SNAPSHOT,
     OP_GRID_UPDATE,
@@ -144,7 +144,7 @@ class TerminalSpec:
 
 
 class MuxBackend(ABC):
-    """Common interface for Baseline A (tmux-attach), Baseline B (stream-mux), and HM4 (hexomux)."""
+    """Common interface for Baseline A (tmux-attach), Baseline B (stream-mux), and HM4 (gmux)."""
 
     name: str
 
@@ -914,18 +914,18 @@ class TmuxStreamMuxBackend(_TmuxBaseBackend):
         return report
 
 
-class HexoMuxBackend(MuxBackend):
-    """Candidate C: standalone Rust `hexomuxd` over Wire Protocol v1 (`HMXP`) Unix socket.
+class GmuxBackend(MuxBackend):
+    """Candidate C: standalone Rust `gmuxd` over Wire Protocol v1 (`HMXP`) Unix socket.
 
     Uses zero helper processes, zero extra viewer PTYs, and decodes `GRID_SNAPSHOT` /
     `GRID_UPDATE` directly into `self.screens[tid]` with zero VT100 re-parsing.
     """
 
-    name = "hexomux"
+    name = "gmux"
 
     def __init__(self, binary_path: str) -> None:
         super().__init__(binary_path)
-        self._sock_path = os.path.join(self.socket_dir, "hexomux.sock")
+        self._sock_path = os.path.join(self.socket_dir, "gmux.sock")
         self._metrics_path = os.path.join(self.socket_dir, "metrics.json")
         self._daemon: subprocess.Popen[bytes] | None = None
         self._sock: socket.socket | None = None
@@ -1123,7 +1123,7 @@ class HexoMuxBackend(MuxBackend):
                 if not req_ids:
                     break
                 if time.monotonic() > deadline:
-                    raise RuntimeError(f"hexomux timed out waiting for {len(req_ids)} replies")
+                    raise RuntimeError(f"gmux timed out waiting for {len(req_ids)} replies")
                 self.poll_io(0.01)
             return results
         finally:
@@ -1133,7 +1133,7 @@ class HexoMuxBackend(MuxBackend):
         self.focused_tid = focused_tid
         self._pending_msgs = []
 
-        # Spawn standalone hexomuxd with zero HexoKit dependency and private UDS socket.
+        # Spawn standalone gmuxd with zero HexoKit dependency and private UDS socket.
         self._daemon = subprocess.Popen(
             [
                 self.binary_path,
@@ -1157,7 +1157,7 @@ class HexoMuxBackend(MuxBackend):
         while time.monotonic() < deadline:
             if self._daemon.poll() is not None:
                 err = self._daemon.stderr.read().decode("utf-8", errors="replace") if self._daemon.stderr else ""
-                raise RuntimeError(f"hexomuxd exited prematurely (rc={self._daemon.returncode}): {err}")
+                raise RuntimeError(f"gmuxd exited prematurely (rc={self._daemon.returncode}): {err}")
             if os.path.exists(self._sock_path):
                 try:
                     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -1173,7 +1173,7 @@ class HexoMuxBackend(MuxBackend):
             time.sleep(0.01)
 
         if self._sock is None:
-            raise RuntimeError(f"timed out waiting for hexomuxd socket at {self._sock_path}")
+            raise RuntimeError(f"timed out waiting for gmuxd socket at {self._sock_path}")
 
         self._selector.register(self._sock.fileno(), selectors.EVENT_READ, "uds")
 
@@ -1184,7 +1184,7 @@ class HexoMuxBackend(MuxBackend):
         replies = self._wait_replies({hello_rid}, timeout_secs=5.0)
         op, _payload = replies[hello_rid]
         if op != OP_WELCOME:
-            raise RuntimeError(f"hexomux handshake failed: op=0x{op:04x}")
+            raise RuntimeError(f"gmux handshake failed: op=0x{op:04x}")
 
         # 2. Create all N terminals in pipelined batches of 32
         batch_size = 32
@@ -1246,7 +1246,7 @@ class HexoMuxBackend(MuxBackend):
                 break
 
     def helper_pids(self) -> list[int]:
-        # Standalone hexomuxd has zero helper processes and zero viewer PTYs.
+        # Standalone gmuxd has zero helper processes and zero viewer PTYs.
         return []
 
     def send_input(self, term_id: int, data: bytes) -> None:

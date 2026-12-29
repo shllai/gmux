@@ -1,1 +1,1 @@
-"""Isolated HexoMux before/after benchmark harness (zero HexoKit dependency)."""
+"""Isolated gmux before/after benchmark harness (zero HexoKit dependency)."""

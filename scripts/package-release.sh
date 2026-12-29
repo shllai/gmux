@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # scripts/package-release.sh — Verify, optionally strip/sign, and package
-# hexomux + hexomuxd into a platform release tarball:
-#   hexomux-<ver>-<os>-<arch>.tar.gz
+# gmux + gmuxd into a platform release tarball:
+#   gmux-<ver>-<os>-<arch>.tar.gz
 #
 # Usage:
 #   scripts/package-release.sh --version <ver> --os <linux|darwin> --arch <amd64|arm64> \
@@ -17,7 +17,7 @@ Options:
   --version <ver>   Release semver without leading 'v' (e.g. 0.1.0)
   --os <os>         Target OS: linux or darwin
   --arch <arch>     Target arch: amd64 or arm64
-  --bin-dir <dir>   Directory containing built hexomux and hexomuxd binaries (default: target/release)
+  --bin-dir <dir>   Directory containing built gmux and gmuxd binaries (default: target/release)
   --out-dir <dir>   Output directory for tarball (default: dist)
   --strip           Strip binaries before packaging (and ad-hoc codesign on darwin)
   -h, --help        Show this help
@@ -71,34 +71,34 @@ case "$arch" in
   *) echo "ERROR: Unsupported --arch '${arch}' (expected amd64 or arm64)." >&2; exit 1 ;;
 esac
 
-for bin in hexomux hexomuxd; do
+for bin in gmux gmuxd; do
   if [ ! -x "${bin_dir}/${bin}" ]; then
     echo "ERROR: Missing executable binary '${bin_dir}/${bin}'." >&2
     exit 1
   fi
 done
 
-work_dir="$(mktemp -d "${TMPDIR:-/tmp}/hexomux-pkg.XXXXXX")"
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/gmux-pkg.XXXXXX")"
 trap 'rm -rf -- "$work_dir"' EXIT
 
 stage_dir="${work_dir}/stage"
 verify_dir="${work_dir}/verify"
 mkdir -p "$stage_dir" "$verify_dir" "$out_dir"
 
-install -m 0755 "${bin_dir}/hexomux" "${stage_dir}/hexomux"
-install -m 0755 "${bin_dir}/hexomuxd" "${stage_dir}/hexomuxd"
+install -m 0755 "${bin_dir}/gmux" "${stage_dir}/gmux"
+install -m 0755 "${bin_dir}/gmuxd" "${stage_dir}/gmuxd"
 
 if [ "$do_strip" -eq 1 ]; then
-  strip "${stage_dir}/hexomux" "${stage_dir}/hexomuxd"
+  strip "${stage_dir}/gmux" "${stage_dir}/gmuxd"
   if [ "$os" = "darwin" ]; then
-    codesign --force --sign - "${stage_dir}/hexomux" "${stage_dir}/hexomuxd"
-    codesign --verify --verbose "${stage_dir}/hexomux" "${stage_dir}/hexomuxd"
+    codesign --force --sign - "${stage_dir}/gmux" "${stage_dir}/gmuxd"
+    codesign --verify --verbose "${stage_dir}/gmux" "${stage_dir}/gmuxd"
   fi
 fi
 
 # Verify target architecture via `file` when available.
 if command -v file >/dev/null 2>&1; then
-  for bin in hexomux hexomuxd; do
+  for bin in gmux gmuxd; do
     file_out="$(file "${stage_dir}/${bin}")"
     echo "${file_out}"
     case "${os}:${arch}" in
@@ -112,7 +112,7 @@ fi
 
 # Verify linkage hygiene (no libghostty-vt shared lib, no Homebrew dylibs on macOS).
 if [ "$os" = "linux" ] && command -v ldd >/dev/null 2>&1; then
-  for bin in hexomux hexomuxd; do
+  for bin in gmux gmuxd; do
     if ldd "${stage_dir}/${bin}" 2>&1 | grep -q 'libghostty-vt\.so'; then
       echo "ERROR: ${bin} dynamically links libghostty-vt.so instead of static libghostty-vt.a" >&2
       ldd "${stage_dir}/${bin}" >&2
@@ -120,7 +120,7 @@ if [ "$os" = "linux" ] && command -v ldd >/dev/null 2>&1; then
     fi
   done
 elif [ "$os" = "darwin" ] && command -v otool >/dev/null 2>&1; then
-  for bin in hexomux hexomuxd; do
+  for bin in gmux gmuxd; do
     bad_libs="$(otool -L "${stage_dir}/${bin}" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/)' || true)"
     if [ -n "$bad_libs" ]; then
       echo "ERROR: ${bin} links unexpected non-system dynamic libraries:" >&2
@@ -174,16 +174,16 @@ verify_version_bin() {
   fi
 }
 
-verify_version_bin "${stage_dir}/hexomux" "hexomux"
-verify_version_bin "${stage_dir}/hexomuxd" "hexomuxd"
+verify_version_bin "${stage_dir}/gmux" "gmux"
+verify_version_bin "${stage_dir}/gmuxd" "gmuxd"
 
-archive_name="hexomux-${ver}-${os}-${arch}.tar.gz"
+archive_name="gmux-${ver}-${os}-${arch}.tar.gz"
 archive_path="${out_dir}/${archive_name}"
-tar -czf "$archive_path" -C "$stage_dir" hexomux hexomuxd
+tar -czf "$archive_path" -C "$stage_dir" gmux gmuxd
 
 # Re-extract tarball and verify contents + executable --version contract.
 tar -xzf "$archive_path" -C "$verify_dir"
-verify_version_bin "${verify_dir}/hexomux" "hexomux"
-verify_version_bin "${verify_dir}/hexomuxd" "hexomuxd"
+verify_version_bin "${verify_dir}/gmux" "gmux"
+verify_version_bin "${verify_dir}/gmuxd" "gmuxd"
 
 ls -lh "$archive_path"
