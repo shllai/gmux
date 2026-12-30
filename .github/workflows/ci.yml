@@ -9,39 +9,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  ghostty-vt-linux:
-    name: Cache libghostty-vt (linux-x86_64)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Restore cached libghostty-vt.a
-        id: cache-ghostty-vt
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/gmux-ghostty-vt/1.0.1/linux-x86_64
-          key: libghostty-vt-1.0.1-linux-x86_64-gmux-v1
-
-      - name: Install Zig 0.17.1 and build libghostty-vt.a (cache miss only)
-        if: steps.cache-ghostty-vt.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          ZIG_DIR="${RUNNER_TEMP}/zig-0.17.1"
-          mkdir -p "$ZIG_DIR"
-          ZIG_URL="$(./scripts/build-ghostty-vt-linux.sh --print-zig-url)"
-          curl -fsSL "$ZIG_URL" | tar -xJ --strip-components=1 -C "$ZIG_DIR"
-          export ZIG="${ZIG_DIR}/zig"
-          ./scripts/build-ghostty-vt-linux.sh
-
   check:
     name: ${{ matrix.os }}
-    needs: [ghostty-vt-linux]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -51,26 +27,42 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Restore cached libghostty-vt.a (Linux)
         if: runner.os == 'Linux'
-        uses: actions/cache/restore@v4
+        id: cache-ghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/gmux-ghostty-vt/1.0.1/linux-x86_64
           key: libghostty-vt-1.0.1-linux-x86_64-gmux-v1
-          fail-on-cache-miss: true
+
+      - name: Install Zig 0.17.1 and build libghostty-vt.a (Linux cache miss only)
+        if: runner.os == 'Linux' && steps.cache-ghostty-vt.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          ZIG_DIR="${RUNNER_TEMP}/zig-0.17.1"
+          mkdir -p "$ZIG_DIR"
+          ZIG_URL="$(./scripts/build-ghostty-vt-linux.sh --print-zig-url)"
+          curl -fsSL "$ZIG_URL" | tar -xJ --strip-components=1 -C "$ZIG_DIR"
+          export ZIG="${ZIG_DIR}/zig"
+          ./scripts/build-ghostty-vt-linux.sh
 
       - name: Configure GHOSTTY_VT_LIB_DIR (Linux)
         if: runner.os == 'Linux'
         run: |
-          echo "GHOSTTY_VT_LIB_DIR=${HOME}/.cache/gmux-ghostty-vt/1.0.1/linux-x86_64/lib" >> "$GITHUB_ENV"
-          echo "GHOSTTY_VT_INCLUDE_DIR=${HOME}/.cache/gmux-ghostty-vt/1.0.1/linux-x86_64/include" >> "$GITHUB_ENV"
+          set -euo pipefail
+          CACHE_DIR="$(./scripts/build-ghostty-vt-linux.sh --print-cache-dir)"
+          echo "GHOSTTY_VT_LIB_DIR=${CACHE_DIR}/lib" >> "$GITHUB_ENV"
+          echo "GHOSTTY_VT_INCLUDE_DIR=${CACHE_DIR}/include" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
+
+      - name: Cache Cargo registry and workspace build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Run standalone headless verification suite
         run: ./scripts/verify-headless.sh
@@ -115,16 +107,15 @@ jobs:
   # topology. `if: always()` is required so upstream failures fail `ci-gate`
   # explicitly rather than skipping it.
   ci-gate:
-    needs: [ghostty-vt-linux, check]
+    needs: [check]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     steps:
       - name: Verify CI passed
         run: |
-          echo "ghostty-vt-linux = ${{ needs.ghostty-vt-linux.result }}"
-          echo "check            = ${{ needs.check.result }}"
-          if [ "${{ needs.ghostty-vt-linux.result }}" != "success" ] || \
-             [ "${{ needs.check.result }}" != "success" ]; then
+          echo "check = ${{ needs.check.result }}"
+          if [ "${{ needs.check.result }}" != "success" ]; then
             echo "::error::A required CI job did not succeed — blocking merge."
             exit 1
           fi
