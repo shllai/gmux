@@ -53,17 +53,40 @@ for py in python3 /usr/bin/python3; do
 done
 if [ -n "$YAML_PY" ]; then
   "$YAML_PY" - "${REPO_ROOT}/.github/workflows/release.yml" "${REPO_ROOT}/.github/workflows/ci.yml" <<'PY'
+import re
 import sys
 import yaml
+
+SHA_PIN_RE = re.compile(r"^[^@]+@[0-9a-f]{40}$")
 
 for path in sys.argv[1:]:
     with open(path, "r", encoding="utf-8") as fh:
         doc = yaml.safe_load(fh)
     assert isinstance(doc, dict), f"{path} did not parse as mapping"
     assert "jobs" in doc and doc["jobs"], f"{path} missing jobs"
+    assert doc.get("permissions") == {"contents": "read"}, (
+        f"{path} must declare top-level permissions: contents: read, got {doc.get('permissions')}"
+    )
+    for job_name, job in doc["jobs"].items():
+        for step in job.get("steps", []):
+            uses = step.get("uses")
+            if uses is not None:
+                assert SHA_PIN_RE.match(uses), (
+                    f"{path} job '{job_name}' action '{uses}' must be pinned to a 40-char commit SHA"
+                )
 
 with open(sys.argv[1], "r", encoding="utf-8") as fh:
     rel = yaml.safe_load(fh)
+with open(sys.argv[2], "r", encoding="utf-8") as fh:
+    ci = yaml.safe_load(fh)
+assert rel["jobs"]["release"].get("permissions") == {"contents": "write"}, (
+    "release.yml 'release' job must scope permissions: contents: write"
+)
+assert "permissions" not in rel["jobs"]["build"], (
+    "release.yml 'build' job must inherit read-only top-level permissions"
+)
+assert ci["jobs"]["ci-gate"].get("if") == "always()", "ci.yml ci-gate must set if: always()"
+assert "check" in ci["jobs"]["ci-gate"].get("needs", []), "ci.yml ci-gate must depend on check"
 on_cfg = rel.get("on", rel.get(True))
 assert "push" in on_cfg and "v*" in on_cfg["push"]["tags"], "release.yml must trigger on push tags v*"
 assert "workflow_dispatch" in on_cfg, "release.yml must support workflow_dispatch"
