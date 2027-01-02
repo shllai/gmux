@@ -4,3 +4,9 @@
 *.sock
 __pycache__/
 *.pyc
+.demo/
+
+.fab-*
+!fab/.fab-version
+.status.yaml.lock
+/.claude/settings.local.json
