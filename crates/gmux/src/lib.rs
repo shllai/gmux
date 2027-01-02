@@ -1,6 +1,10 @@
 //! Reusable synchronous Wire Protocol v1 client library for `gmuxd`.
 
 pub mod attach;
+pub mod cli;
+pub mod help_dump;
+pub mod skill;
+pub mod update;
 
 use std::fmt::Write as _;
 use std::io;

@@ -11,7 +11,7 @@ description: "Standalone Rust terminal multiplexer (gmux/gmuxd): Wire Protocol v
 
 | File | Description |
 |------|-------------|
-| [cli-and-attach](cli-and-attach.md) | Standalone gmux CLI and reusable GmuxClient library in crates/gmux: clap command surface, owner/observer attach with Ctrl-] detach and raw-mode TTY handling, programmatic send/capture/wait, signal/respawn/close lifecycle, and --version contract. |
+| [cli-and-attach](cli-and-attach.md) | Standalone gmux CLI and reusable GmuxClient library in crates/gmux: clap command surface with shared DaemonArgs parity, global -q/--quiet, CliError exit codes, standardized --json envelope across all verbs, embedded skill/help-dump/standalone update subcommands, owner/observer attach, and CI drift tests. |
 | [daemon-and-shards](daemon-and-shards.md) | Standalone gmuxd daemon architecture in crates/gmux-daemon: !Send libghostty-vt Tokio LocalSet shards, pre-encoded CanonicalGrid snapshots, indexed priority scheduler, adaptive coalescing, bounded staging memory, laggard resync, scrollback caps, and live process/CWD inspection. |
 | [manifest-and-recovery](manifest-and-recovery.md) | Atomic plain-JSON terminal manifest persistence and honest restart recovery in crates/gmux-daemon/src/manifest.rs: schema v1 descriptors, env secret/ephemeral/self-identity filtering, restorable state on boot, and explicit respawn. |
 | [oracle-and-viewer](oracle-and-viewer.md) | Independent verification and inspection crates: gmux-oracle (24 headless differential checks with zero daemon crate dependency), gmux-mock (8 golden v1 .hmx fixtures, mock server, smoke client), and gmux-viewer (standalone desktop & headless software PNG renderer). |

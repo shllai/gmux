@@ -1,21 +1,23 @@
 # gmux
 
-Standalone Rust terminal multiplexer with native grid streaming (`libghostty-vt`) and zero HexoKit or tmux dependency.
+Standalone Rust terminal multiplexer with native grid streaming (`libghostty-vt`) and zero external multiplexer or browser dependency.
 
 ## Workspace Layout
 
 - `docs/protocol-v1.md` — Frozen **Wire Protocol v1 (`HMXP`)** binary specification.
 - `crates/gmux-proto` — Zero-dependency pure-Rust implementation of Wire Protocol v1 (`HMXP`) types, framing, fragmentation/reassembly, and Unix domain socket transport.
 - `crates/gmux-daemon` — Standalone `gmuxd` daemon owning PTYs and child processes directly on sharded `!Send` Tokio `LocalSet` workers backed by `libghostty-vt`, with atomic plain-JSON restorable terminal manifest persistence and live `GRID_SNAPSHOT` / dirty-row `GRID_UPDATE` streaming.
-- `crates/gmux` — Standalone `gmux` CLI (`daemon`, `create`, `list`, `attach`, `detach`, `send`, `capture`, `signal`, `wait`, `respawn`, `close`, `ping`).
+- `crates/gmux` — Standalone `gmux` CLI (`daemon`, `create`/`new`, `list`/`ls`, `attach`, `detach`, `send`, `capture`, `signal`, `wait`, `respawn`, `close`/`rm`, `ping`, `skill`, `update`, and hidden `help-dump`), sharing one `clap` `DaemonArgs` definition with `gmuxd`.
 - `crates/gmux-oracle` — Independent headless differential test client (`gmux-oracle`, zero daemon crate dependency) verifying screens, truecolor/BCE, wide CJK, emoji/graphemes, erase, scroll, wrap, resize, fragmentation, multi-subscriber coalescing, reconnect/resync, restart/restorable manifest, CLI lifecycle, interactive shell + editor input, ownership/observer rejection, stale-incarnation respawn/close races, safe resize propagation, and zero-leak teardown.
 - `crates/gmux-mock` — Golden binary fixture corpus builder/verifier, standalone multi-terminal mock server (`gmux-mock-server`), and smoke decoder client (`gmux-smoke-client`).
-- `crates/gmux-viewer` — Standalone desktop & headless software visual test viewer (`gmux-viewer`) supporting offline `.hmx` fixture replay and live Unix-socket inspection with zero HexoKit or browser dependency.
+- `crates/gmux-viewer` — Standalone desktop & headless software visual test viewer (`gmux-viewer`) supporting offline `.hmx` fixture replay and live Unix-socket inspection with zero browser dependency.
 - `crates/gmux-bench-workload` — Pure-std deterministic workload generator binary used by the isolated benchmark harness.
 - `bench/` — Isolated before/after benchmark harness, VT100 screen correctness oracle, deliberate fault tests, and committed Before baselines for `tmux` attach (`798e2488`) and `stream-mux` (`8f08bb29`) + frozen `HM4` qualification budgets (`bench/baselines/`).
 - `fixtures/v1/` — Checked-in deterministic binary `.hmx` wire fixtures (`HMXP` v1).
+- `docs/site/skill.md` — Canonical static agent usage briefing embedded into `gmux skill` (≤200 lines).
+- `CHANGELOG.md` — Release notes and breaking-change migration guides (including the standardized `--json` envelope).
 - `scripts/verify-headless.sh` — One-command standalone headless verification suite.
-- `scripts/demo-cli.sh` & `docs/cli-demo.md` — Standalone runnable CLI demo (interactive shell + `vim`/`nano`, paste, resize, flooding sibling, detach/reattach — zero HexoKit/tmux).
+- `scripts/demo-cli.sh` & `docs/cli-demo.md` — Standalone runnable CLI demo (interactive shell + `vim`/`nano`, paste, resize, flooding sibling, detach/reattach — zero tmux).
 - `scripts/build-ghostty-vt-linux.sh` — Arch-aware Linux (`x86_64` and `aarch64`) helper to build and cache the pinned `libghostty-vt` 1.0.1 static archive using Zig 0.17.x (macOS links the official prebuilt XCFramework automatically).
 - `justfile`, `scripts/release.sh`, `scripts/promote.sh`, `scripts/package-release.sh`, `scripts/test-release.sh` — Toolkit-compliant release pipeline and verification tests.
 
@@ -36,7 +38,7 @@ On macOS, `libghostty-vt` links the official prebuilt XCFramework automatically.
 gmux daemon --state-dir /tmp/gmux-demo
 
 # Create, list, interactive attach (Ctrl-] to detach), and read-only observer attach
-gmux --socket /tmp/gmux-demo/gmux.sock create --cols 120 --rows 40 --label role=shell
+gmux --socket /tmp/gmux-demo/gmux.sock create --cols 120 --rows 40 --label role=shell -- /bin/sh -i
 gmux --socket /tmp/gmux-demo/gmux.sock list
 gmux --socket /tmp/gmux-demo/gmux.sock attach 1001
 gmux --socket /tmp/gmux-demo/gmux.sock attach --read-only 1001
@@ -49,12 +51,16 @@ gmux --socket /tmp/gmux-demo/gmux.sock send 1001 --paste $'line1\nline2'
 gmux --socket /tmp/gmux-demo/gmux.sock wait 1001 --text "hello 世界" --timeout-ms 5000
 gmux --socket /tmp/gmux-demo/gmux.sock capture 1001 --json
 
-# Lifecycle control
+# Lifecycle control, agent skill bundle, and standalone updates
 gmux --socket /tmp/gmux-demo/gmux.sock signal 1001 TERM
 gmux --socket /tmp/gmux-demo/gmux.sock wait 1001
 gmux --socket /tmp/gmux-demo/gmux.sock respawn 1001
 gmux --socket /tmp/gmux-demo/gmux.sock close 1001
+gmux skill
+gmux update
 ```
+
+All 10 structured verbs (`create`, `list`, `capture`, `wait`, `respawn`, `ping`, `detach`, `signal`, `send`, `close`) support `--json` using the toolkit envelope (`{"ok": true, "result": ...}` / `{"ok": false, "error": {"code", "message"}}`). Global `-q` / `--quiet` suppresses non-essential status output while preserving data and errors. See [`CHANGELOG.md`](CHANGELOG.md) for JSON envelope migration guidance.
 
 Each terminal permits at most **one active interactive owner** and unlimited **read-only observers**. Only the active interactive owner may resize the PTY/VT grid, and every input/resize dispatch rechecks `(terminal_id, incarnation, state, ownership)` with zero wrong-terminal delivery and zero implicit replay on reconnect.
 
@@ -62,7 +68,7 @@ On daemon restart, descriptors persisted in `manifest.json` are reloaded honestl
 
 ### Standalone Runnable CLI Demo
 
-Run the reproducible end-to-end demo (interactive shell + `vim`/`nano`, UTF-8, special keys, bounded bracketed paste, owner-only `SIGWINCH` resize, flooding sibling, detach/reattach — zero HexoKit or tmux):
+Run the reproducible end-to-end demo (interactive shell + `vim`/`nano`, UTF-8, special keys, bounded bracketed paste, owner-only `SIGWINCH` resize, flooding sibling, detach/reattach — zero tmux):
 
 ```bash
 ./scripts/demo-cli.sh                # Automated end-to-end demo

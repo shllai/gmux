@@ -1723,11 +1723,14 @@ fn check_cli_lifecycle_and_clean_teardown(cfg: &OracleConfig) -> Result<String, 
         "-c",
         &create_script,
     ])?;
-    let created: serde_json::Value =
+    let created_doc: serde_json::Value =
         serde_json::from_str(&created_json).map_err(|e| e.to_string())?;
-    let tid = created["terminal_id"]
+    if created_doc["ok"].as_bool() != Some(true) {
+        return Err(format!("expected ok=true envelope in {created_json}"));
+    }
+    let tid = created_doc["result"]["terminal_id"]
         .as_u64()
-        .ok_or_else(|| format!("missing terminal_id in {created_json}"))?;
+        .ok_or_else(|| format!("missing result.terminal_id in {created_json}"))?;
     let tid_str = tid.to_string();
 
     // Wait for child PID file so we can verify zero-leak teardown at the end!
@@ -1748,8 +1751,11 @@ fn check_cli_lifecycle_and_clean_teardown(cfg: &OracleConfig) -> Result<String, 
 
     // 3. list
     let list_out = run_cli(&["list", "--json"])?;
-    let listed: serde_json::Value = serde_json::from_str(&list_out).map_err(|e| e.to_string())?;
-    if listed.as_array().map(Vec::len) != Some(1) {
+    let listed_doc: serde_json::Value =
+        serde_json::from_str(&list_out).map_err(|e| e.to_string())?;
+    if listed_doc["ok"].as_bool() != Some(true)
+        || listed_doc["result"].as_array().map(Vec::len) != Some(1)
+    {
         return Err(format!("expected 1 terminal in list, got {list_out}"));
     }
 
@@ -1800,8 +1806,11 @@ fn check_cli_lifecycle_and_clean_teardown(cfg: &OracleConfig) -> Result<String, 
     // 5. signal TERM + wait
     run_cli(&["signal", &tid_str, "TERM"])?;
     let wait_out = run_cli(&["wait", &tid_str, "--timeout-ms", "4000", "--json"])?;
-    let waited: serde_json::Value = serde_json::from_str(&wait_out).map_err(|e| e.to_string())?;
-    if waited["status"].as_str() != Some("exited") {
+    let waited_doc: serde_json::Value =
+        serde_json::from_str(&wait_out).map_err(|e| e.to_string())?;
+    if waited_doc["ok"].as_bool() != Some(true)
+        || waited_doc["result"]["status"].as_str() != Some("exited")
+    {
         return Err(format!("expected exited after SIGTERM, got {wait_out}"));
     }
 
@@ -1809,25 +1818,33 @@ fn check_cli_lifecycle_and_clean_teardown(cfg: &OracleConfig) -> Result<String, 
     let respawn_out = run_cli(&[
         "respawn", &tid_str, "--json", "--", "/bin/sh", "-c", "exit 42",
     ])?;
-    let respawned: serde_json::Value =
+    let respawned_doc: serde_json::Value =
         serde_json::from_str(&respawn_out).map_err(|e| e.to_string())?;
-    if respawned["incarnation"].as_u64() != Some(2) {
+    if respawned_doc["ok"].as_bool() != Some(true)
+        || respawned_doc["result"]["incarnation"].as_u64() != Some(2)
+    {
         return Err(format!(
             "expected incarnation 2 on respawn, got {respawn_out}"
         ));
     }
     let wait2_out = run_cli(&["wait", &tid_str, "--timeout-ms", "4000", "--json"])?;
-    let waited2: serde_json::Value = serde_json::from_str(&wait2_out).map_err(|e| e.to_string())?;
-    if waited2["status"].as_str() != Some("exited") || waited2["exit_code"].as_i64() != Some(42) {
+    let waited2_doc: serde_json::Value =
+        serde_json::from_str(&wait2_out).map_err(|e| e.to_string())?;
+    if waited2_doc["ok"].as_bool() != Some(true)
+        || waited2_doc["result"]["status"].as_str() != Some("exited")
+        || waited2_doc["result"]["exit_code"].as_i64() != Some(42)
+    {
         return Err(format!("expected exit_code=42, got {wait2_out}"));
     }
 
     // 7. close -> removes terminal from registry & manifest
     run_cli(&["close", &tid_str])?;
     let list_after = run_cli(&["list", "--json"])?;
-    let after_arr: serde_json::Value =
+    let after_doc: serde_json::Value =
         serde_json::from_str(&list_after).map_err(|e| e.to_string())?;
-    if after_arr.as_array().map(Vec::len) != Some(0) {
+    if after_doc["ok"].as_bool() != Some(true)
+        || after_doc["result"].as_array().map(Vec::len) != Some(0)
+    {
         return Err(format!(
             "expected 0 terminals after close, got {list_after}"
         ));
@@ -3145,7 +3162,7 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
         "create", "--cols", "80", "--rows", "24", "--json", "--", "/bin/sh", "-c", &focus_cmd,
     ])?)
     .map_err(|e| e.to_string())?;
-    let t_focus = t_focus_json["terminal_id"]
+    let t_focus = t_focus_json["result"]["terminal_id"]
         .as_u64()
         .ok_or("missing focus tid")?
         .to_string();
@@ -3164,7 +3181,7 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
         "-i",
     ])?)
     .map_err(|e| e.to_string())?;
-    let t_det = t_det_json["terminal_id"]
+    let t_det = t_det_json["result"]["terminal_id"]
         .as_u64()
         .ok_or("missing detached tid")?
         .to_string();
@@ -3174,7 +3191,7 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
         "create", "--cols", "80", "--rows", "24", "--json", "--", "/bin/sh", "-c", flood_cmd,
     ])?)
     .map_err(|e| e.to_string())?;
-    let t_flood = t_flood_json["terminal_id"]
+    let t_flood = t_flood_json["result"]["terminal_id"]
         .as_u64()
         .ok_or("missing flood tid")?
         .to_string();
@@ -3263,7 +3280,9 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
         "--json",
     ])?)
     .map_err(|e| e.to_string())?;
-    if wait_text_json["status"].as_str() != Some("matched") {
+    if wait_text_json["ok"].as_bool() != Some(true)
+        || wait_text_json["result"]["status"].as_str() != Some("matched")
+    {
         return Err(format!(
             "expected wait --text matched, got {wait_text_json}"
         ));
@@ -3272,12 +3291,13 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
     let cap_json: serde_json::Value =
         serde_json::from_str(&run_cli(&["capture", &t_det, "--json"])?)
             .map_err(|e| e.to_string())?;
-    if !cap_json["text"]
-        .as_str()
-        .unwrap_or("")
-        .contains("CLI_UTF8:café 漢字 🚀")
-        || cap_json["cols"].as_u64() != Some(80)
-        || cap_json["rows"].as_u64() != Some(24)
+    if cap_json["ok"].as_bool() != Some(true)
+        || !cap_json["result"]["text"]
+            .as_str()
+            .unwrap_or("")
+            .contains("CLI_UTF8:café 漢字 🚀")
+        || cap_json["result"]["cols"].as_u64() != Some(80)
+        || cap_json["result"]["rows"].as_u64() != Some(24)
     {
         return Err(format!("unexpected capture --json output: {cap_json}"));
     }
@@ -3315,7 +3335,9 @@ fn check_programmatic_cli_send_capture_wait_while_sibling_focused(
         "--json",
     ])?)
     .map_err(|e| e.to_string())?;
-    if wait_exit["status"].as_str() != Some("exited") || wait_exit["exit_code"].as_i64() != Some(7)
+    if wait_exit["ok"].as_bool() != Some(true)
+        || wait_exit["result"]["status"].as_str() != Some("exited")
+        || wait_exit["result"]["exit_code"].as_i64() != Some(7)
     {
         return Err(format!("expected exit_code=7, got {wait_exit}"));
     }

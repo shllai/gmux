@@ -732,6 +732,7 @@ version = "0.1.4"
 name = "gmux-daemon"
 version = "0.1.4"
 dependencies = [
+ "clap",
  "ghostty-vt",
  "gmux-proto",
  "pty-process",

@@ -4,12 +4,15 @@
 //! `libghostty-vt`, persists a plain-JSON restorable terminal manifest atomically on disk, and
 //! streams Wire Protocol v1 (`HMXP`) atomic `GRID_SNAPSHOT` and dirty-row `GRID_UPDATE` frames.
 
+pub mod cli;
 pub mod manifest;
 pub mod proc_info;
 pub mod scheduler;
 pub mod server;
 pub mod shard;
 pub mod vt;
+
+pub use cli::{DaemonArgs, GmuxdCli};
 
 pub use manifest::{
     filter_env_for_manifest, is_secret_env_key, split_labels_from_env, split_spawn_env, Manifest,

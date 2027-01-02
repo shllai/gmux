@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Standalone runnable CLI demo for gmux (zero xk / HexoKit / tmux commands).
+# Standalone runnable CLI demo for gmux (zero external multiplexer dependency).
 #
 # Exercises:
 #   1. Standalone `gmux daemon` + `gmux ping`
@@ -78,7 +78,7 @@ gmux_cli() {
 }
 
 echo "========================================================================"
-echo " gmux Standalone CLI Demo (zero HexoKit / zero tmux)"
+echo " gmux Standalone CLI Demo (standalone, zero tmux)"
 echo " State dir : $DEMO_DIR"
 echo " Editor    : $EDITOR_KIND"
 echo "========================================================================"
@@ -236,7 +236,9 @@ done
 gmux_cli wait "$T_SHELL" --text "30 100" --timeout-ms 5000 >/dev/null
 SHELL_CAP_JSON="$(gmux_cli capture "$T_SHELL" --json)"
 RESIZE_SUMMARY="$(python3 -c 'import json, sys
-d = json.loads(sys.argv[1])
+doc = json.loads(sys.argv[1])
+assert doc.get("ok") is True, "expected ok=true envelope: %r" % (doc,)
+d = doc["result"]
 assert d["cols"] == 100 and d["rows"] == 30, "unexpected dims: %r" % (d,)
 print("cols=%s rows=%s screen=%s" % (d["cols"], d["rows"], d["screen"]))' "$SHELL_CAP_JSON")"
 echo "  [OK] Owner SIGWINCH resize verified: $RESIZE_SUMMARY"
