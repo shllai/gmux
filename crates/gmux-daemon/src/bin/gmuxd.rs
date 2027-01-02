@@ -1,238 +1,11 @@
-use std::path::PathBuf;
 use std::process::ExitCode;
 
-use gmux_daemon::{
-    default_manifest_path, default_socket_path, run_daemon_foreground, DaemonConfig,
-};
-use gmux_proto::{DEFAULT_MAX_FRAME_PAYLOAD_LEN, MAX_FRAME_PAYLOAD_LEN, MIN_FRAME_PAYLOAD_LEN};
-
-fn print_help() {
-    eprintln!(
-        "gmuxd — Standalone gmux terminal multiplexer daemon\n\n\
-         USAGE:\n  gmuxd [OPTIONS]\n\n\
-         OPTIONS:\n\
-           --socket <PATH>             Unix domain socket path (env: GMUX_SOCKET)\n\
-           --manifest <PATH>           Plain-JSON manifest path (env: GMUX_MANIFEST)\n\
-           --no-manifest               Disable manifest persistence (ephemeral daemon)\n\
-           --state-dir <DIR>           Put both gmux.sock and manifest.json inside <DIR>\n\
-           --max-frame-payload <BYTES> Wire frame payload ceiling ({MIN_FRAME_PAYLOAD_LEN}..={MAX_FRAME_PAYLOAD_LEN}, default {DEFAULT_MAX_FRAME_PAYLOAD_LEN})\n\
-           --default-fps <N>           Default subscription frame rate cap (default 60)\n\
-           --shards <N>                Number of !Send libghostty-vt worker shards\n\
-           --max-scrollback-lines <N>  Maximum scrollback lines per terminal (default 10000)\n\
-           --max-scrollback-bytes <N>  Maximum scrollback memory in bytes per terminal (default 16 MiB)\n\
-           --metrics-path <PATH>       Write scheduler & queue-peak JSON metrics on SIGUSR1 / shutdown\n\
-           --per-client-staging-bytes <N> Per-client outbound staging byte ceiling\n\
-           --total-staging-bytes <N>   Daemon-wide outbound staging byte ceiling\n\
-           --stalled-timeout-ms <MS>   Disconnect stalled readers after <MS> unwritable ms\n\
-           --manifest-exclude-env <P>  Exclude env name or prefix (e.g. FOO*) from manifest (repeatable)\n\
-           -V, --version               Print version\n\
-           -h, --help                  Show this help"
-    );
-}
-
-fn format_version() -> &'static str {
-    concat!("gmuxd version v", env!("CARGO_PKG_VERSION"))
-}
-
-fn parse_args() -> Result<Option<DaemonConfig>, String> {
-    parse_args_from(std::env::args().skip(1))
-}
-
-fn parse_args_from<I>(args: I) -> Result<Option<DaemonConfig>, String>
-where
-    I: IntoIterator<Item = String>,
-{
-    let mut socket: Option<PathBuf> = None;
-    let mut manifest: Option<PathBuf> = None;
-    let mut no_manifest = false;
-    let mut state_dir: Option<PathBuf> = None;
-    let mut max_frame_payload: Option<u32> = None;
-    let mut default_fps: Option<u16> = None;
-    let mut shards: Option<usize> = None;
-    let mut max_scrollback_lines: Option<usize> = None;
-    let mut max_scrollback_bytes: Option<usize> = None;
-    let mut metrics_path: Option<PathBuf> = None;
-    let mut per_client_staging: Option<usize> = None;
-    let mut total_staging: Option<usize> = None;
-    let mut stalled_timeout_ms: Option<u64> = None;
-    let mut manifest_exclude_env: Vec<String> = Vec::new();
-
-    let mut args = args.into_iter();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "-h" | "--help" => {
-                print_help();
-                return Ok(None);
-            }
-            "-V" | "--version" => {
-                println!("{}", format_version());
-                return Ok(None);
-            }
-            "--socket" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--socket requires a path".to_string())?;
-                socket = Some(PathBuf::from(v));
-            }
-            "--manifest" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--manifest requires a path".to_string())?;
-                manifest = Some(PathBuf::from(v));
-            }
-            "--no-manifest" => {
-                no_manifest = true;
-            }
-            "--state-dir" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--state-dir requires a directory path".to_string())?;
-                state_dir = Some(PathBuf::from(v));
-            }
-            "--max-frame-payload" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--max-frame-payload requires a byte count".to_string())?;
-                let parsed: u32 = v
-                    .parse()
-                    .map_err(|_| format!("invalid --max-frame-payload `{v}`"))?;
-                max_frame_payload = Some(parsed);
-            }
-            "--default-fps" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--default-fps requires a number".to_string())?;
-                let parsed: u16 = v
-                    .parse()
-                    .map_err(|_| format!("invalid --default-fps `{v}`"))?;
-                default_fps = Some(parsed);
-            }
-            "--shards" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--shards requires a positive integer".to_string())?;
-                let parsed: usize = v.parse().map_err(|_| format!("invalid --shards `{v}`"))?;
-                shards = Some(parsed.max(1));
-            }
-            "--max-scrollback-lines" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--max-scrollback-lines requires a line count".to_string())?;
-                let parsed: usize = v
-                    .parse()
-                    .map_err(|_| format!("invalid --max-scrollback-lines `{v}`"))?;
-                max_scrollback_lines = Some(parsed);
-            }
-            "--max-scrollback-bytes" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--max-scrollback-bytes requires a byte count".to_string())?;
-                let parsed: usize = v
-                    .parse()
-                    .map_err(|_| format!("invalid --max-scrollback-bytes `{v}`"))?;
-                max_scrollback_bytes = Some(parsed);
-            }
-            "--metrics-path" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--metrics-path requires a path".to_string())?;
-                metrics_path = Some(PathBuf::from(v));
-            }
-            "--per-client-staging-bytes" => {
-                let v = args.next().ok_or_else(|| {
-                    "--per-client-staging-bytes requires a byte count".to_string()
-                })?;
-                let parsed: usize = v
-                    .parse()
-                    .map_err(|_| format!("invalid --per-client-staging-bytes `{v}`"))?;
-                per_client_staging = Some(parsed);
-            }
-            "--total-staging-bytes" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--total-staging-bytes requires a byte count".to_string())?;
-                let parsed: usize = v
-                    .parse()
-                    .map_err(|_| format!("invalid --total-staging-bytes `{v}`"))?;
-                total_staging = Some(parsed);
-            }
-            "--stalled-timeout-ms" => {
-                let v = args
-                    .next()
-                    .ok_or_else(|| "--stalled-timeout-ms requires milliseconds".to_string())?;
-                let parsed: u64 = v
-                    .parse()
-                    .map_err(|_| format!("invalid --stalled-timeout-ms `{v}`"))?;
-                stalled_timeout_ms = Some(parsed.max(50));
-            }
-            "--manifest-exclude-env" => {
-                let v = args.next().ok_or_else(|| {
-                    "--manifest-exclude-env requires a name or prefix*".to_string()
-                })?;
-                if !v.is_empty() {
-                    manifest_exclude_env.push(v);
-                }
-            }
-            other => {
-                return Err(format!("unknown argument `{other}` (use --help)"));
-            }
-        }
-    }
-
-    let socket_path = socket
-        .or_else(|| state_dir.as_ref().map(|d| d.join("gmux.sock")))
-        .unwrap_or_else(default_socket_path);
-
-    let manifest_path = if no_manifest {
-        None
-    } else {
-        Some(
-            manifest
-                .or_else(|| state_dir.as_ref().map(|d| d.join("manifest.json")))
-                .unwrap_or_else(default_manifest_path),
-        )
-    };
-
-    let mut cfg = DaemonConfig::new(socket_path);
-    cfg.manifest_path = manifest_path;
-    if let Some(m) = max_frame_payload {
-        cfg.max_frame_payload_len = m;
-    }
-    if let Some(fps) = default_fps {
-        cfg.default_fps = fps.max(1);
-    }
-    if let Some(s) = shards {
-        cfg.num_shards = s;
-    }
-    if let Some(lines) = max_scrollback_lines {
-        cfg.scrollback_limits.max_lines = Some(lines);
-    }
-    if let Some(bytes) = max_scrollback_bytes {
-        cfg.scrollback_limits.max_bytes = bytes;
-    }
-    cfg.metrics_path = metrics_path;
-    if let Some(bytes) = per_client_staging {
-        cfg.backpressure.per_client_staging_limit_bytes = bytes;
-    }
-    if let Some(bytes) = total_staging {
-        cfg.backpressure.total_staging_limit_bytes = bytes;
-    }
-    if let Some(ms) = stalled_timeout_ms {
-        cfg.backpressure.stalled_writer_timeout = std::time::Duration::from_millis(ms);
-    }
-    cfg.manifest_exclude_env = manifest_exclude_env;
-    Ok(Some(cfg))
-}
+use clap::Parser;
+use gmux_daemon::{run_daemon_foreground, GmuxdCli};
 
 fn main() -> ExitCode {
-    let cfg = match parse_args() {
-        Ok(Some(cfg)) => cfg,
-        Ok(None) => return ExitCode::SUCCESS,
-        Err(err) => {
-            eprintln!("gmuxd: {err}");
-            return ExitCode::from(2);
-        }
-    };
+    let cli = GmuxdCli::parse();
+    let cfg = cli.into_config();
 
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -258,21 +31,59 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn version_format_matches_shll_standard() {
-        let expected = format!("gmuxd version v{}", env!("CARGO_PKG_VERSION"));
-        assert_eq!(format_version(), expected);
-    }
+    use clap::error::ErrorKind;
 
     #[test]
     fn parse_version_flags_exit_without_starting_daemon() {
+        let expected = format!("gmuxd version v{}\n", env!("CARGO_PKG_VERSION"));
         for flag in ["--version", "-V"] {
-            let parsed = parse_args_from([flag.to_string()]);
-            assert!(
-                matches!(parsed, Ok(None)),
-                "expected Ok(None) for {flag}, got {parsed:?}"
-            );
+            let err = GmuxdCli::try_parse_from(["gmuxd", flag]).expect_err("version should exit");
+            assert_eq!(err.kind(), ErrorKind::DisplayVersion);
+            assert_eq!(err.to_string(), expected);
         }
+    }
+
+    #[test]
+    fn parse_equals_style_flags_and_all_daemon_options() {
+        let parsed = GmuxdCli::try_parse_from([
+            "gmuxd",
+            "--socket=/tmp/test.sock",
+            "--manifest=/tmp/manifest.json",
+            "--state-dir=/tmp/state",
+            "--max-frame-payload=65536",
+            "--default-fps=30",
+            "--shards=4",
+            "--max-scrollback-lines=5000",
+            "--max-scrollback-bytes=8388608",
+            "--metrics-path=/tmp/metrics.json",
+            "--per-client-staging-bytes=1048576",
+            "--total-staging-bytes=4194304",
+            "--stalled-timeout-ms=2500",
+            "--manifest-exclude-env=SECRET_*",
+            "--manifest-exclude-env=TOKEN",
+        ])
+        .expect("equals-style flags should parse");
+        let cfg = parsed.into_config();
+        assert_eq!(cfg.socket_path, std::path::PathBuf::from("/tmp/test.sock"));
+        assert_eq!(
+            cfg.manifest_path,
+            Some(std::path::PathBuf::from("/tmp/manifest.json"))
+        );
+        assert_eq!(cfg.max_frame_payload_len, 65536);
+        assert_eq!(cfg.default_fps, 30);
+        assert_eq!(cfg.num_shards, 4);
+        assert_eq!(cfg.scrollback_limits.max_lines, Some(5000));
+        assert_eq!(cfg.scrollback_limits.max_bytes, 8_388_608);
+        assert_eq!(
+            cfg.metrics_path,
+            Some(std::path::PathBuf::from("/tmp/metrics.json"))
+        );
+        assert_eq!(cfg.backpressure.per_client_staging_limit_bytes, 1_048_576);
+        assert_eq!(cfg.backpressure.total_staging_limit_bytes, 4_194_304);
+        assert_eq!(
+            cfg.backpressure.stalled_writer_timeout,
+            std::time::Duration::from_millis(2500)
+        );
+        assert_eq!(cfg.manifest_exclude_env, vec!["SECRET_*", "TOKEN"]);
     }
 }

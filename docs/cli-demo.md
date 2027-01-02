@@ -1,6 +1,6 @@
 # gmux Standalone CLI Demo
 
-This standalone demo exercises `gmuxd` and the `gmux` CLI directly with **zero HexoKit (`xk`) and zero `tmux` dependency**.
+This standalone demo exercises `gmuxd` and the `gmux` CLI directly with **zero external daemon or `tmux` dependency**.
 
 It demonstrates:
 - **Single interactive owner + multiple read-only observers** per terminal (rejecting conflicting interactive attaches and unauthorized writes with `ErrorCode::ReadOnly`)
@@ -78,7 +78,7 @@ In `--interactive` mode, the script starts `gmuxd`, spawns the interactive shell
 
 ```text
 ========================================================================
- gmux Standalone CLI Demo (zero HexoKit / zero tmux)
+ gmux Standalone CLI Demo (standalone, zero tmux)
  State dir : /tmp/gmux-cli-demo.2zowMe
  Editor    : vim
 ========================================================================
@@ -106,7 +106,7 @@ Pasted Line 2 🚀
 ~
 ~
 --------------------------------------------------------------------
-  [OK] Editor exited cleanly: { "terminal_id": 1002, "incarnation": 1, "status": "exited", "exit_code": 0, "signal": null}
+  [OK] Editor exited cleanly: { "ok": true, "result": { "terminal_id": 1002, "incarnation": 1, "status": "exited", "exit_code": 0, "signal": null } }
 --- Saved file (/tmp/gmux-cli-demo.2zowMe/notes.txt) ---
 gmux Standalone Demo: café 漢字
 Edit_Verified
@@ -123,7 +123,6 @@ FLOOD_LINE_154368
 FLOOD_LINE_154369
 
 ==> [7/7] Closing all terminals and stopping daemon cleanly...
-(no terminals)
 
 STANDALONE GMUX CLI DEMO PASSED CLEANLY.
 ```
